@@ -19,6 +19,7 @@ export class ApiClientError extends Error {
 
 const TOKEN_STORAGE_KEY = 'fv_access_token';
 const BUSINESS_STORAGE_KEY = 'fv_active_business_id';
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 
 export function getAccessToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -62,7 +63,10 @@ export async function apiRequest<T>(
     headers.set('x-business-id', businessId);
   }
 
-  const response = await fetch(path.startsWith('/api') ? path : `/api${path}`, {
+  const apiPath = path.startsWith('/api') ? path : `/api${path}`;
+  const url = API_BASE_URL ? `${API_BASE_URL}${apiPath}` : apiPath;
+
+  const response = await fetch(url, {
     ...options,
     headers,
     credentials: 'include',
