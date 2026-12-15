@@ -1,0 +1,447 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  Business,
+  Customer,
+  Location,
+  LoyaltyCard,
+  LoyaltyProgram,
+  PointTransaction,
+  Referral,
+  RewardRedemption,
+  StampTransaction,
+  Visit,
+  type ICustomer,
+} from '../models/index.js';
+import { requireAuth, requireTenantAccess } from '../middleware/auth.js';
+import { validateBody } from '../middleware/validate.js';
+import { randomToken } from '../utils/crypto.js';
+import { BadRequestError, NotFoundError } from '../utils/errors.js';
+
+export const customersRouter = Router();
+
+const publicJoinSchema = z.object({
+  firstName: z.string().trim().min(1, 'First name is required').max(60),
+  email: z.string().trim().email().toLowerCase().optional().or(z.literal('')),
+  whatsapp: z.string().trim().max(30).optional().or(z.literal('')),
+  birthdayMonth: z.number().int().min(1).max(12).optional(),
+  birthdayDay: z.number().int().min(1).max(31).optional(),
+  privacyConsent: z.literal(true),
+  programId: z.string().optional(),
+  locationSlug: z.string().optional(),
+  referralCode: z.string().optional(),
+});
+
+// Public business metadata for joining page
+customersRouter.get('/public/business/:businessSlug', async (req, res, next) => {
+  try {
+    const business = await Business.findOne({ slug: req.params.businessSlug, isActive: true });
+    if (!business) throw new NotFoundError('Business not found');
+
+    const programs = await LoyaltyProgram.find({ businessId: business._id, isActive: true }).sort({
+      isDefault: -1,
+    });
+    const locations = await Location.find({ businessId: business._id, isActive: true });
+
+    res.json({
+      success: true,
+      data: {
+        business: {
+          id: business._id,
+          name: business.name,
+          slug: business.slug,
+          category: business.category,
+          logoUrl: business.logoUrl,
+          googleReviewUrl: business.googleReviewUrl,
+          googleReviewThresholdVisits: business.googleReviewThresholdVisits,
+        },
+        programs,
+        locations,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Public guest onboarding (no user account required)
+customersRouter.post(
+  '/public/join/:businessSlug',
+  validateBody(publicJoinSchema),
+  async (req, res, next) => {
+    try {
+      const business = await Business.findOne({ slug: req.params.businessSlug, isActive: true });
+      if (!business) throw new NotFoundError('Business not found');
+
+      const body = req.body as z.infer<typeof publicJoinSchema>;
+      const program = body.programId
+        ? await LoyaltyProgram.findOne({ _id: body.programId, businessId: business._id, isActive: true })
+        : await LoyaltyProgram.findOne({ businessId: business._id, isActive: true }).sort({
+            isDefault: -1,
+          });
+      if (!program) throw new NotFoundError('No active loyalty program configured');
+
+      const location = body.locationSlug
+        ? await Location.findOne({ businessId: business._id, slug: body.locationSlug })
+        : await Location.findOne({ businessId: business._id, isPrimary: true });
+
+      let referrer: ICustomer | null = null;
+      if (body.referralCode) {
+        referrer = await Customer.findOne({
+          businessId: business._id,
+          referralCode: body.referralCode,
+          status: 'active',
+        });
+      }
+
+      const customer = await Customer.create({
+        businessId: business._id,
+        firstName: body.firstName,
+        email: body.email || undefined,
+        whatsapp: body.whatsapp || undefined,
+        birthdayMonth: body.birthdayMonth,
+        birthdayDay: body.birthdayDay,
+        privacyConsentAt: new Date(),
+        referralCode: `REF-${randomToken(4).toUpperCase()}`,
+        referredByCustomerId: referrer?._id,
+      });
+
+      if (referrer) {
+        await Referral.create({
+          businessId: business._id,
+          referrerCustomerId: referrer._id,
+          referredCustomerId: customer._id,
+          referralCodeUsed: body.referralCode!,
+          status: 'pending',
+        });
+      }
+
+      const now = new Date();
+      const card = await LoyaltyCard.create({
+        businessId: business._id,
+        locationId: location?._id,
+        programId: program._id,
+        customerId: customer._id,
+        cardType: program.cardType,
+        publicToken: randomToken(16),
+        serialNumber: `FV-${randomToken(6).toUpperCase()}`,
+        currentTierId: program.levelsConfig?.tiers?.[0]?.id,
+        currentTierName: program.levelsConfig?.tiers?.[0]?.name,
+        membershipVisitsRemaining:
+          program.cardType === 'membership'
+            ? program.membershipConfig?.allowanceVisits ?? 8
+            : 0,
+        membershipPeriodStart: program.cardType === 'membership' ? now : undefined,
+        membershipPeriodEnd:
+          program.cardType === 'membership'
+            ? new Date(
+                now.getTime() +
+                  ((program.membershipConfig?.cadence === 'weekly' ? 7 : 30) *
+                    24 *
+                    60 *
+                    60 *
+                    1000),
+              )
+            : undefined,
+        visitPackRemaining:
+          program.cardType === 'visit_pack' ? program.visitPackConfig?.packSize ?? 10 : 0,
+        visitPackExpiresAt:
+          program.cardType === 'visit_pack'
+            ? new Date(
+                now.getTime() +
+                  (program.visitPackConfig?.validityDays ?? 180) * 24 * 60 * 60 * 1000,
+              )
+            : undefined,
+        couponExpiresAt:
+          program.cardType === 'coupon'
+            ? new Date(
+                now.getTime() + (program.couponConfig?.validityDays ?? 30) * 24 * 60 * 60 * 1000,
+              )
+            : undefined,
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          customer,
+          card,
+          publicCardUrl: `/card/${card.publicToken}`,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Public guest card state + history
+customersRouter.get('/public/card/:publicToken', async (req, res, next) => {
+  try {
+    const card = await LoyaltyCard.findOne({
+      publicToken: req.params.publicToken,
+      status: { $ne: 'deleted' },
+    });
+    if (!card) throw new NotFoundError('Loyalty card not found');
+
+    const [business, program, customer, stamps, points, redemptions, referrals] = await Promise.all([
+      Business.findById(card.businessId),
+      LoyaltyProgram.findById(card.programId),
+      Customer.findById(card.customerId),
+      StampTransaction.find({ cardId: card._id }).sort({ createdAt: -1 }).limit(20),
+      PointTransaction.find({ cardId: card._id }).sort({ createdAt: -1 }).limit(20),
+      RewardRedemption.find({ cardId: card._id }).sort({ createdAt: -1 }).limit(20),
+      Referral.find({ businessId: card.businessId, referrerCustomerId: card.customerId })
+        .populate('referredCustomerId', 'firstName totalVisits createdAt')
+        .sort({ createdAt: -1 }),
+    ]);
+
+    const invitedFriends = referrals.map((ref) => {
+      const friend = ref.referredCustomerId as unknown as {
+        _id?: { toString: () => string };
+        firstName?: string;
+        totalVisits?: number;
+        createdAt?: Date;
+      } | null;
+      const visits = friend?.totalVisits ?? 0;
+      const hasVisited = visits > 0 || ref.status === 'rewarded' || ref.status === 'qualified';
+      return {
+        id: ref._id.toString(),
+        firstName: friend?.firstName ?? 'Friend',
+        status: ref.status,
+        hasVisited,
+        totalVisits: visits,
+        joinedAt: ref.createdAt,
+        qualifiedAt: ref.qualifiedAt,
+      };
+    });
+
+    const visitedCount = invitedFriends.filter((f) => f.hasVisited).length;
+    const totalJoined = invitedFriends.length;
+    const pendingVisitCount = totalJoined - visitedCount;
+
+    res.json({
+      success: true,
+      data: {
+        card,
+        business: business
+          ? {
+              id: business._id,
+              name: business.name,
+              slug: business.slug,
+              googleReviewUrl: business.googleReviewUrl,
+              googleReviewThresholdVisits: business.googleReviewThresholdVisits,
+            }
+          : null,
+        program,
+        customer,
+        referrals: {
+          totalJoined,
+          visitedCount,
+          pendingVisitCount,
+          invitedFriends,
+        },
+        history: { stamps, points, redemptions },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Guest self-service card deletion request
+customersRouter.post('/public/card/:publicToken/delete-request', async (req, res, next) => {
+  try {
+    const card = await LoyaltyCard.findOne({ publicToken: req.params.publicToken });
+    if (!card) throw new NotFoundError('Loyalty card not found');
+
+    card.status = 'deleted';
+    await card.save();
+    await Customer.updateOne(
+      { _id: card.customerId },
+      { $set: { status: 'deletion_requested' } },
+    );
+
+    res.json({ success: true, data: { deleted: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Authenticated merchant endpoints (tenant isolated)
+customersRouter.use(requireAuth, requireTenantAccess);
+
+customersRouter.get('/', async (req, res, next) => {
+  try {
+    const search = (req.query.search as string | undefined)?.trim();
+    const segment = req.query.segment as string | undefined;
+    const page = Math.max(1, Number.parseInt((req.query.page as string) ?? '1', 10));
+    const limit = Math.min(100, Math.max(1, Number.parseInt((req.query.limit as string) ?? '20', 10)));
+
+    const filter: Record<string, unknown> = {
+      businessId: req.business!._id,
+      status: { $ne: 'deleted' },
+    };
+    if (segment && segment !== 'all') filter.segment = segment;
+    if (search) {
+      filter.$or = [
+        { firstName: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+        { whatsapp: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      Customer.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      Customer.countDocuments(filter),
+    ]);
+
+    const customerIds = items.map((c) => c._id);
+    const cards = await LoyaltyCard.find({
+      businessId: req.business!._id,
+      customerId: { $in: customerIds },
+      status: { $ne: 'deleted' },
+    });
+    const cardMap = new Map<string, (typeof cards)[number][]>();
+    for (const card of cards) {
+      const key = card.customerId.toString();
+      cardMap.set(key, [...(cardMap.get(key) ?? []), card]);
+    }
+
+    res.json({
+      success: true,
+      data: {
+        items: items.map((c) => ({
+          ...c.toObject(),
+          cards: cardMap.get(c._id.toString()) ?? [],
+        })),
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customersRouter.get('/:id', async (req, res, next) => {
+  try {
+    const customer = await Customer.findOne({
+      _id: req.params.id,
+      businessId: req.business!._id,
+    });
+    if (!customer) throw new NotFoundError('Customer not found');
+
+    const [cards, visits, redemptions, stamps, points, referrals] = await Promise.all([
+      LoyaltyCard.find({
+        businessId: req.business!._id,
+        customerId: customer._id,
+        status: { $ne: 'deleted' },
+      }).populate('programId'),
+      Visit.find({ businessId: req.business!._id, customerId: customer._id })
+        .populate('staffId', 'name role')
+        .sort({ createdAt: -1 })
+        .limit(40),
+      RewardRedemption.find({ businessId: req.business!._id, customerId: customer._id })
+        .populate('staffId', 'name role')
+        .sort({ createdAt: -1 })
+        .limit(40),
+      StampTransaction.find({ businessId: req.business!._id, customerId: customer._id })
+        .populate('staffId', 'name role')
+        .sort({ createdAt: -1 })
+        .limit(60),
+      PointTransaction.find({ businessId: req.business!._id, customerId: customer._id })
+        .populate('staffId', 'name role')
+        .sort({ createdAt: -1 })
+        .limit(40),
+      Referral.find({ businessId: req.business!._id, referrerCustomerId: customer._id })
+        .populate('referredCustomerId', 'firstName totalVisits createdAt')
+        .sort({ createdAt: -1 }),
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        customer,
+        business: {
+          name: req.business!.name,
+          category: req.business!.category,
+          currency: req.business!.currency,
+          averageTicketCents: req.business!.averageTicketCents,
+        },
+        cards,
+        visits,
+        redemptions,
+        stamps,
+        points,
+        referrals,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customersRouter.delete('/:id/cards/:cardId', async (req, res, next) => {
+  try {
+    const card = await LoyaltyCard.findOne({
+      _id: req.params.cardId,
+      customerId: req.params.id,
+      businessId: req.business!._id,
+    });
+    if (!card) throw new NotFoundError('Loyalty card not found');
+
+    card.status = 'deleted';
+    await card.save();
+
+    const remainingActive = await LoyaltyCard.countDocuments({
+      businessId: req.business!._id,
+      customerId: req.params.id,
+      status: { $ne: 'deleted' },
+    });
+    if (remainingActive === 0) {
+      await Customer.updateOne(
+        { _id: req.params.id, businessId: req.business!._id },
+        { $set: { status: 'deleted' } },
+      );
+    }
+
+    res.json({ success: true, data: { deleted: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customersRouter.post('/', async (req, res, next) => {
+  try {
+    const { firstName, email, whatsapp, programId } = req.body;
+    if (!firstName) throw new BadRequestError('firstName is required');
+
+    const program = programId
+      ? await LoyaltyProgram.findOne({ _id: programId, businessId: req.business!._id })
+      : await LoyaltyProgram.findOne({ businessId: req.business!._id, isActive: true });
+    if (!program) throw new NotFoundError('Active loyalty program not found');
+
+    const customer = await Customer.create({
+      businessId: req.business!._id,
+      firstName,
+      email,
+      whatsapp,
+      referralCode: `REF-${randomToken(4).toUpperCase()}`,
+    });
+
+    const card = await LoyaltyCard.create({
+      businessId: req.business!._id,
+      programId: program._id,
+      customerId: customer._id,
+      cardType: program.cardType,
+      publicToken: randomToken(16),
+      serialNumber: `FV-${randomToken(6).toUpperCase()}`,
+    });
+
+    res.status(201).json({ success: true, data: { customer, card } });
+  } catch (err) {
+    next(err);
+  }
+});

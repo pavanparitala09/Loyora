@@ -1,0 +1,165 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, ShieldAlert } from 'lucide-react';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { DataTable, type DataColumn } from '@/components/ui/DataTable';
+import { apiRequest } from '@/lib/api';
+
+interface StaffMember {
+  _id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'manager' | 'staff';
+  status: 'invited' | 'active' | 'revoked';
+  stampsIssuedCount: number;
+}
+
+export function StaffPage() {
+  const queryClient = useQueryClient();
+  const { data: staff = [] } = useQuery({
+    queryKey: ['staff'],
+    queryFn: () => apiRequest<StaffMember[]>('/staff'),
+  });
+  const { data: activity } = useQuery({
+    queryKey: ['staff-activity'],
+    queryFn: () =>
+      apiRequest<{
+        logs: Array<{ _id: string; action: string; resourceType: string; createdAt: string }>;
+      }>('/staff/activity'),
+  });
+
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'manager' | 'staff'>('staff');
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleInvite(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await apiRequest('/staff', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password, role }),
+      });
+      setName('');
+      setEmail('');
+      setPassword('');
+      setOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ['staff'] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add staff member');
+    }
+  }
+
+  async function revokeStaff(id: string) {
+    await apiRequest(`/staff/${id}`, { method: 'DELETE' });
+    await queryClient.invalidateQueries({ queryKey: ['staff'] });
+  }
+
+  const columns: DataColumn<StaffMember>[] = [
+    {
+      key: 'name',
+      header: 'Team Member',
+      render: (r) => (
+        <div>
+          <p className="font-semibold">{r.name}</p>
+          <p className="text-xs text-[#5F5F59]">{r.email}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      render: (r) => <Badge variant="primary">{r.role}</Badge>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) => (
+        <Badge variant={r.status === 'active' ? 'success' : 'danger'}>{r.status}</Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      render: (r) =>
+        r.role !== 'owner' && r.status !== 'revoked' ? (
+          <Button size="sm" variant="danger" onClick={() => void revokeStaff(r._id)}>
+            <ShieldAlert className="h-3.5 w-3.5" />
+            Revoke
+          </Button>
+        ) : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Staff & Permissions</h1>
+          <p className="text-sm text-[#5F5F59]">
+            Create individual staff logins, assign roles, and audit counter activity.
+          </p>
+        </div>
+        <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
+          <Plus className="h-4 w-4" />
+          Add Staff Account
+        </Button>
+      </div>
+
+      <DataTable columns={columns} data={staff} keyExtractor={(r) => r._id} />
+
+      <Card className="p-6">
+        <h2 className="font-semibold">Recent Staff & Security Audit Logs</h2>
+        <div className="mt-4 space-y-2">
+          {(activity?.logs ?? []).slice(0, 8).map((log) => (
+            <div
+              key={log._id}
+              className="flex items-center justify-between rounded-xl bg-[#F1F1ED] px-3 py-2 text-xs"
+            >
+              <span className="font-mono text-[#111111]">{log.action}</span>
+              <span className="text-[#5F5F59]">
+                {new Date(log.createdAt).toLocaleString()}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Modal open={open} onClose={() => setOpen(false)} title="Create Staff Account">
+        <form onSubmit={handleInvite} className="space-y-4">
+          <Input label="Staff Name *" required value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label="Email *" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input
+            label="Temporary Password *"
+            type="password"
+            minLength={8}
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <Select
+            label="Role"
+            value={role}
+            onChange={(e) => setRole(e.target.value as 'manager' | 'staff')}
+            options={[
+              { value: 'staff', label: 'Staff Member (Counter & Scans)' },
+              { value: 'manager', label: 'Manager (Full Operations)' },
+            ]}
+          />
+          {error && <p className="text-xs text-rose-400">{error}</p>}
+          <Button type="submit" variant="primary" className="w-full">
+            Create Staff Login
+          </Button>
+        </form>
+      </Modal>
+    </div>
+  );
+}

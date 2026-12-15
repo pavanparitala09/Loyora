@@ -1,0 +1,93 @@
+import { Router } from 'express';
+import { loyaltyProgramSchema } from '@fourthvisit/shared';
+import { LoyaltyProgram } from '../models/index.js';
+import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
+import { validateBody } from '../middleware/validate.js';
+import { NotFoundError } from '../utils/errors.js';
+
+export const loyaltyProgramsRouter = Router();
+
+loyaltyProgramsRouter.use(requireAuth, requireTenantAccess);
+
+loyaltyProgramsRouter.get('/', async (req, res, next) => {
+  try {
+    const programs = await LoyaltyProgram.find({ businessId: req.business!._id }).sort({
+      isDefault: -1,
+      createdAt: -1,
+    });
+    res.json({ success: true, data: programs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+loyaltyProgramsRouter.get('/:id', async (req, res, next) => {
+  try {
+    const program = await LoyaltyProgram.findOne({
+      _id: req.params.id,
+      businessId: req.business!._id,
+    });
+    if (!program) throw new NotFoundError('Loyalty program not found');
+    res.json({ success: true, data: program });
+  } catch (err) {
+    next(err);
+  }
+});
+
+loyaltyProgramsRouter.post(
+  '/',
+  requireRole('owner', 'manager'),
+  validateBody(loyaltyProgramSchema),
+  async (req, res, next) => {
+    try {
+      const program = await LoyaltyProgram.create({
+        businessId: req.business!._id,
+        ...req.body,
+        isActive: true,
+      });
+      res.status(201).json({ success: true, data: program });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+loyaltyProgramsRouter.patch(
+  '/:id',
+  requireRole('owner', 'manager'),
+  async (req, res, next) => {
+    try {
+      const program = await LoyaltyProgram.findOne({
+        _id: req.params.id,
+        businessId: req.business!._id,
+      });
+      if (!program) throw new NotFoundError('Loyalty program not found');
+
+      Object.assign(program, req.body);
+      await program.save();
+      res.json({ success: true, data: program });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+loyaltyProgramsRouter.post('/:id/set-default', requireRole('owner', 'manager'), async (req, res, next) => {
+  try {
+    const program = await LoyaltyProgram.findOne({
+      _id: req.params.id,
+      businessId: req.business!._id,
+    });
+    if (!program) throw new NotFoundError('Loyalty program not found');
+
+    await LoyaltyProgram.updateMany(
+      { businessId: req.business!._id },
+      { $set: { isDefault: false } },
+    );
+    program.isDefault = true;
+    await program.save();
+    res.json({ success: true, data: program });
+  } catch (err) {
+    next(err);
+  }
+});

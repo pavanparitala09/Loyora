@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Gift,
+  Maximize2,
+  QrCode,
+  RefreshCw,
+  Search,
+  Stamp,
+} from 'lucide-react';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Badge } from '@/components/ui/Badge';
+import { QrCameraScanner } from '@/components/counter/QrCameraScanner';
+import { apiRequest } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+
+interface CounterTokenPayload {
+  token: string;
+  qrDataUrl: string;
+  expiresAt: string;
+  ttlSeconds: number;
+}
+
+interface CustomerRow {
+  _id: string;
+  firstName: string;
+  email?: string;
+  whatsapp?: string;
+  totalVisits: number;
+  cards: Array<{
+    _id: string;
+    cardType: string;
+    publicToken: string;
+    currentStamps: number;
+    pointsBalance: number;
+    prepaidBalanceCents: number;
+    spinCredits: number;
+    membershipVisitsRemaining: number;
+    visitPackRemaining: number;
+  }>;
+}
+
+export function CounterStationPage() {
+  const { business, user } = useAuth();
+  const [counterQr, setCounterQr] = useState<CounterTokenPayload | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(20);
+  const [scanToken, setScanToken] = useState('');
+  const [spendDollars, setSpendDollars] = useState('0');
+  const [search, setSearch] = useState('');
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [statusBanner, setStatusBanner] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const rotateCounterQr = useCallback(async () => {
+    try {
+      const res = await apiRequest<CounterTokenPayload>('/qr/counter-token', {
+        method: 'POST',
+        body: JSON.stringify({ ttlSeconds: 20 }),
+      });
+      setCounterQr(res);
+      setSecondsLeft(res.ttlSeconds);
+    } catch {
+      // ignore transient error
+    }
+  }, []);
+
+  const loadCustomers = useCallback(async (query = '') => {
+    try {
+      const res = await apiRequest<{ items: CustomerRow[] }>(
+        `/customers?search=${encodeURIComponent(query)}&limit=10`,
+      );
+      setCustomers(res.items);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    void rotateCounterQr();
+    void loadCustomers();
+    const rotateInterval = setInterval(() => {
+      void rotateCounterQr();
+    }, 20_000);
+    const tickInterval = setInterval(() => {
+      setSecondsLeft((s) => (s > 1 ? s - 1 : 20));
+    }, 1000);
+    return () => {
+      clearInterval(rotateInterval);
+      clearInterval(tickInterval);
+    };
+  }, [rotateCounterQr, loadCustomers]);
+
+  const submitScannedValue = useCallback(
+    async (rawCode: string) => {
+      if (!rawCode.trim()) return;
+      setStatusBanner(null);
+      try {
+        const amountCents = Math.round((Number(spendDollars) || 0) * 100);
+        await apiRequest('/visits', {
+          method: 'POST',
+          body: JSON.stringify({
+            scannedCode: rawCode.trim(),
+            amountSpentCents: amountCents,
+          }),
+        });
+        setScanToken('');
+        setStatusBanner({ ok: true, text: 'Customer QR scanned — 1 stamp added!' });
+        await loadCustomers(search);
+      } catch (err) {
+        setStatusBanner({
+          ok: false,
+          text: err instanceof Error ? err.message : 'Scan rejected',
+        });
+      }
+    },
+    [spendDollars, search, loadCustomers],
+  );
+
+  async function processScanToken(e: React.FormEvent) {
+    e.preventDefault();
+    await submitScannedValue(scanToken);
+  }
+
+  async function stampCustomerCard(cardId: string, customerName: string) {
+    setStatusBanner(null);
+    try {
+      const amountCents = Math.round((Number(spendDollars) || 0) * 100);
+      await apiRequest('/visits', {
+        method: 'POST',
+        body: JSON.stringify({
+          cardId,
+          amountSpentCents: amountCents,
+        }),
+      });
+      setStatusBanner({ ok: true, text: `+1 stamp added for ${customerName}` });
+      await loadCustomers(search);
+    } catch (err) {
+      setStatusBanner({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Could not record visit',
+      });
+    }
+  }
+
+  async function redeemStampCard(cardId: string, customerName: string) {
+    setStatusBanner(null);
+    try {
+      await apiRequest(`/loyalty-cards/${cardId}/redeem-stamp`, { method: 'POST' });
+      setStatusBanner({ ok: true, text: `Reward redeemed & card reset for ${customerName}` });
+      await loadCustomers(search);
+    } catch (err) {
+      setStatusBanner({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Redemption failed',
+      });
+    }
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FFFFFF] p-4 text-[#111111] sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E3E3DD] bg-[#F1F1ED] px-5 py-4">
+          <div className="flex items-center gap-3">
+            <Link to="/dashboard">
+              <Button variant="ghost" size="sm">
+                <ArrowLeft className="h-4 w-4" />
+                Dashboard
+              </Button>
+            </Link>
+            <div>
+              <h1 className="font-display text-lg font-bold">
+                {business?.name ?? 'Counter'} — Tablet Station
+              </h1>
+              <p className="text-xs text-[#5F5F59]">
+                Operator: {user?.name} ({user?.role})
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Badge variant="success">Anti-Cheat Active</Badge>
+            <Button variant="outline" size="sm" onClick={toggleFullscreen}>
+              <Maximize2 className="h-4 w-4" />
+              Fullscreen
+            </Button>
+          </div>
+        </header>
+
+        {statusBanner && (
+          <div
+            className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm ${
+              statusBanner.ok
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                : 'border-rose-300 bg-rose-50 text-rose-700'
+            }`}
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{statusBanner.text}</span>
+          </div>
+        )}
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left: Rotating 20s Counter Check-In QR */}
+          <Card className="flex flex-col items-center justify-between p-6 text-center lg:col-span-5">
+            <div className="space-y-2">
+              <Badge variant="secondary">Rotating Counter QR ({secondsLeft}s)</Badge>
+              <h2 className="font-display text-xl font-bold">Customer Self Check-In Code</h2>
+              <p className="text-xs text-[#5F5F59]">
+                Rotates every 20 seconds with single-use HMAC signatures to block replay scans.
+              </p>
+            </div>
+
+            <div className="my-6 rounded-3xl border border-[#E3E3DD] bg-white p-4 shadow-xl">
+              {counterQr?.qrDataUrl ? (
+                <img
+                  src={counterQr.qrDataUrl}
+                  alt="Counter Check-In QR"
+                  className="h-56 w-56"
+                />
+              ) : (
+                <div className="flex h-56 w-56 items-center justify-center text-slate-400">
+                  <QrCode className="h-12 w-12" />
+                </div>
+              )}
+            </div>
+
+            <div className="w-full space-y-3">
+              {counterQr?.token && (
+                <div className="rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-2.5">
+                  <p className="text-[10px] uppercase tracking-wider text-[#5F5F59]">
+                    Active Signed Token
+                  </p>
+                  <p className="mt-1 truncate font-mono text-[11px] text-[#111111]">
+                    {counterQr.token}
+                  </p>
+                </div>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => void rotateCounterQr()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Rotate Token Now
+              </Button>
+            </div>
+          </Card>
+
+          {/* Right: Way 1 (Camera/Scanner QR) + Way 2 (Customer Lookup & Direct Stamp) */}
+          <div className="space-y-6 lg:col-span-7">
+            <Card className="space-y-5 p-6">
+              <div>
+                <Badge variant="primary">Method 1: Scan Customer QR</Badge>
+                <h2 className="mt-2 font-display text-xl font-bold">
+                  Scan Registered Customer’s Unique QR Code
+                </h2>
+              </div>
+
+              <QrCameraScanner
+                onScanSuccess={(decoded) => {
+                  void submitScannedValue(decoded);
+                }}
+              />
+
+              <form
+                onSubmit={processScanToken}
+                className="grid gap-3 border-t border-[#E3E3DD] pt-4 sm:grid-cols-12"
+              >
+                <div className="sm:col-span-7">
+                  <Input
+                    label="Or Paste / Barcode-Scan Customer QR Code"
+                    placeholder="Customer unique token or card URL…"
+                    value={scanToken}
+                    onChange={(e) => setScanToken(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    label="Spend ($)"
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={spendDollars}
+                    onChange={(e) => setSpendDollars(e.target.value)}
+                  />
+                </div>
+                <div className="flex items-end sm:col-span-2">
+                  <Button type="submit" variant="primary" className="w-full">
+                    Stamp
+                  </Button>
+                </div>
+              </form>
+            </Card>
+
+            <Card className="p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <Badge variant="default">Method 2: Direct Customer Stamp</Badge>
+                  <h2 className="mt-1 font-display text-lg font-bold">Quick Customer Lookup</h2>
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Search name, email, phone…"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      void loadCustomers(e.target.value);
+                    }}
+                    className="h-9 w-52"
+                  />
+                  <Button variant="outline" size="sm" onClick={() => void loadCustomers(search)}>
+                    <Search className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2.5">
+                {customers.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-[#5F5F59]">
+                    No customers joined yet. Share your joining QR to enroll walk-ins.
+                  </p>
+                ) : (
+                  customers.map((c) => {
+                    const card = c.cards[0];
+                    return (
+                      <div
+                        key={c._id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] px-4 py-3"
+                      >
+                        <div>
+                          <p className="font-semibold text-[#111111]">{c.firstName}</p>
+                          <p className="text-xs text-[#5F5F59]">
+                            {c.email || c.whatsapp || 'Guest'} · {c.totalVisits} visits
+                            {card
+                              ? ` · ${card.cardType} (${card.currentStamps} stamps / ${card.pointsBalance} pts)`
+                              : ''}
+                          </p>
+                        </div>
+
+                        {card && (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => void stampCustomerCard(card._id, c.firstName)}
+                            >
+                              <Stamp className="h-3.5 w-3.5" />
+                              +1 Stamp
+                            </Button>
+                            {card.cardType === 'stamp' && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => void redeemStampCard(card._id, c.firstName)}
+                              >
+                                <Gift className="h-3.5 w-3.5" />
+                                Redeem
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

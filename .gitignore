@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build & TypeScript incremental outputs
+dist/
+build/
+**/dist/
+**/build/
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Environment variables & local credentials (keep template)
+.env
+.env.*
+!.env.example
+*.p12
+*.pem
+*.key
+*.crt
+*.cer
+
+# Vite / Vitest / Playwright caches & test artifacts
+.vite/
+**/.vite/
+.vitest/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Runtime user uploads & temp files
+server/uploads/
+uploads/
+tmp/
+temp/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

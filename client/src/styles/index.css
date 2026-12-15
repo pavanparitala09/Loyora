@@ -1,0 +1,224 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --mk-paper: #ffffff;
+  --mk-ink: #111111;
+  --mk-lime: #b8f000;
+  --mk-lime-2: #d6ff4d;
+  --mk-lime-deep: #7fa800;
+  --mk-stone: #f1f1ed;
+  --mk-line: #e3e3dd;
+  --mk-muted: #5f5f59;
+  --mk-nav-bg: rgba(255, 255, 255, 0.96);
+
+  /* Shared app tokens aligned to reference palette */
+  --fv-bg: #ffffff;
+  --fv-surface: #f1f1ed;
+  --fv-elevated: #ffffff;
+  --fv-accent: #b8f000;
+  --fv-accent-hover: #c6fb2a;
+  --fv-text: #111111;
+  --fv-muted: #5f5f59;
+  --fv-line: #e3e3dd;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--mk-paper);
+    color: var(--mk-ink);
+    font-family: 'Archivo', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+}
+
+.mk-root {
+  background-color: var(--mk-paper);
+  color: var(--mk-ink);
+  font-family: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+}
+
+.mk-display {
+  font-family: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  font-variation-settings: 'wdth' 64;
+  font-stretch: 64%;
+  text-transform: uppercase;
+  letter-spacing: -0.005em;
+  line-height: 0.86;
+  font-weight: 850;
+}
+
+.mk-thin {
+  font-weight: 200;
+}
+
+.mk-black {
+  font-weight: 900;
+}
+
+.mk-eyebrow,
+.mk-label {
+  font-family: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  font-variation-settings: 'wdth' 125;
+  font-stretch: 125%;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mk-muted);
+}
+
+.mk-nav {
+  background-color: var(--mk-nav-bg);
+  backdrop-filter: blur(10px);
+  transition: box-shadow 180ms ease;
+}
+
+.mk-nav[data-scrolled='true'] {
+  box-shadow: 0 1px 0 var(--mk-line);
+}
+
+.mk-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--mk-ink);
+  transition: color 150ms ease;
+}
+
+.mk-nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.35rem;
+  height: 2px;
+  background-color: var(--mk-lime);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 180ms ease;
+}
+
+.mk-nav-link:hover::after {
+  transform: scaleX(1);
+}
+
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  height: 54px;
+  padding: 0 1.4rem;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease,
+    box-shadow 150ms ease, transform 100ms ease;
+}
+
+.mk-btn:active {
+  transform: translateY(1px);
+}
+
+.mk-btn svg {
+  transition: transform 160ms ease;
+}
+
+.mk-btn:hover svg {
+  transform: translateX(3px);
+}
+
+.mk-btn-primary {
+  background-color: var(--mk-lime);
+  color: var(--mk-ink);
+}
+
+.mk-btn-primary:hover {
+  background-color: #c6fb2a;
+}
+
+.mk-btn-ghost {
+  background-color: transparent;
+  color: var(--mk-ink);
+  box-shadow: inset 0 0 0 1.5px var(--mk-ink);
+}
+
+.mk-btn-ghost:hover {
+  background-color: var(--mk-ink);
+  color: #ffffff;
+}
+
+.mk-btn-dark {
+  background-color: var(--mk-ink);
+  color: #ffffff;
+}
+
+.mk-btn-dark:hover {
+  background-color: #2b2b2b;
+}
+
+.mk-btn-sm {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14.5px;
+}
+
+/* Phone Mockup Frame (matches 300x650 / 9:19.5 proportions) */
+.mk-phone {
+  width: 300px;
+  height: 650px;
+  aspect-ratio: 9 / 19.5;
+  border-radius: 49.5px;
+  padding: 11px;
+  background: linear-gradient(145deg, #27272a 0%, #09090b 55%, #18181b 100%);
+  box-shadow:
+    0 28px 65px -16px rgba(17, 17, 17, 0.28),
+    0 0 0 1px rgba(17, 17, 17, 0.25),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+  container-type: inline-size;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.mk-phone-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 39px;
+  overflow: hidden;
+  background: #f4f4f6;
+}
+
+/* FAQ <details> accordion animation */
+.mk-faq {
+  border-bottom: 1px solid var(--mk-line);
+}
+
+.mk-faq summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.mk-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.mk-faq-plus {
+  transition: transform 200ms ease, background-color 200ms ease, color 200ms ease;
+}
+
+.mk-faq[open] .mk-faq-plus {
+  transform: rotate(45deg);
+  background-color: var(--mk-lime);
+  color: var(--mk-ink);
+  border-color: var(--mk-lime);
+}
