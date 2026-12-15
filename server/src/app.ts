@@ -48,8 +48,13 @@ export function createApp() {
           callback(null, true);
           return;
         }
+        const allowedOrigins = env.appUrl
+          .split(',')
+          .map((u) => u.trim())
+          .filter(Boolean);
         if (
-          origin === env.appUrl ||
+          allowedOrigins.includes(origin) ||
+          /^https:\/\/.+\.vercel\.app$/.test(origin) ||
           /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(
             origin,
           ) ||

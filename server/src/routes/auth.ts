@@ -63,7 +63,7 @@ async function getUserBusinesses(userId: string) {
 function setRefreshCookie(res: import('express').Response, rawToken: string) {
   res.cookie(REFRESH_COOKIE_NAME, rawToken, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: env.isProd ? 'none' : 'lax',
     secure: env.isProd,
     maxAge: env.refreshTokenTtlDays * 24 * 60 * 60 * 1000,
   });
@@ -325,7 +325,11 @@ authRouter.post('/logout', async (req, res, next) => {
         { $pull: { sessions: { tokenHash } } },
       );
     }
-    res.clearCookie(REFRESH_COOKIE_NAME);
+    res.clearCookie(REFRESH_COOKIE_NAME, {
+      httpOnly: true,
+      sameSite: env.isProd ? 'none' : 'lax',
+      secure: env.isProd,
+    });
     res.json({ success: true, data: { loggedOut: true } });
   } catch (err) {
     next(err);
