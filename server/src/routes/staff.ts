@@ -13,8 +13,9 @@ const createStaffSchema = z.object({
   name: z.string().trim().min(2).max(80),
   email: z.string().trim().email().toLowerCase(),
   password: z.string().min(8).max(128),
-  role: z.enum(['manager', 'staff']).default('staff'),
+  role: z.enum(['manager', 'staff', 'viewer']).default('staff'),
   locationIds: z.array(z.string()).optional().default([]),
+  permissions: z.array(z.string()).optional().default([]),
 });
 
 staffRouter.use(requireAuth, requireTenantAccess);
@@ -105,6 +106,7 @@ staffRouter.patch('/:id', requireRole('owner', 'manager'), async (req, res, next
 
     if (req.body.role && staff.role !== 'owner') staff.role = req.body.role;
     if (Array.isArray(req.body.locationIds)) staff.locationIds = req.body.locationIds;
+    if (Array.isArray(req.body.permissions)) staff.permissions = req.body.permissions;
     if (req.body.status && staff.role !== 'owner') staff.status = req.body.status;
     await staff.save();
 

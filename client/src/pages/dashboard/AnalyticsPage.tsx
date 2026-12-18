@@ -13,10 +13,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Download } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { apiRequest } from '@/lib/api';
+import { Button } from '@/components/ui/Button';
+import { useDashboard } from '@/context/DashboardContext';
+import { apiRequest, buildApiUrl, getAccessToken, getActiveBusinessId } from '@/lib/api';
 
 interface TrendsPayload {
   dailyVisits: Array<{ date: string; visits: number }>;
@@ -33,14 +35,46 @@ interface TrendsPayload {
     stats?: { targeted: number; delivered: number };
   }>;
   totalStampsIssued: number;
+  totalPointsAwarded?: number;
+  inactivePercent?: number;
+  eventAnalytics?: {
+    totalEvents: number;
+    totalEventCheckins: number;
+    topEvents: Array<{
+      _id: string;
+      name: string;
+      participantsCount: number;
+      newCustomersCount: number;
+      stampsAwardedTotal: number;
+      status: string;
+    }>;
+  };
 }
 
 export function AnalyticsPage() {
   const [granularity, setGranularity] = useState<'daily' | 'weekly' | 'monthly'>('daily');
+  const { selectedLocationId } = useDashboard();
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['analytics-trends'],
-    queryFn: () => apiRequest<TrendsPayload>('/analytics/trends?days=30'),
+    queryKey: ['analytics-trends', selectedLocationId],
+    queryFn: () => apiRequest<TrendsPayload>(`/analytics/trends?days=30&locationId=${selectedLocationId}`),
   });
+
+  async function downloadCsv(type: 'customers' | 'transactions') {
+    const res = await fetch(buildApiUrl(`/analytics/export?type=${type}`), {
+      headers: {
+        Authorization: `Bearer ${getAccessToken() ?? ''}`,
+        'x-business-id': getActiveBusinessId() ?? '',
+      },
+      credentials: 'include',
+    });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${type}-export.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const visitSeries =
     granularity === 'daily'
@@ -79,19 +113,25 @@ export function AnalyticsPage() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-[#E3E3DD] bg-white p-1">
-          {(['daily', 'weekly', 'monthly'] as const).map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setGranularity(g)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${
-                granularity === g ? 'bg-[#B8F000] text-[#111111]' : 'text-[#5F5F59]'
-              }`}
-            >
-              {g}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void downloadCsv('transactions')}>
+            <Download className="h-3.5 w-3.5" />
+            Export Ledger CSV
+          </Button>
+          <div className="inline-flex rounded-xl border border-[#E3E3DD] bg-white p-1">
+            {(['daily', 'weekly', 'monthly'] as const).map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGranularity(g)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${
+                  granularity === g ? 'bg-[#B8F000] text-[#111111]' : 'text-[#5F5F59]'
+                }`}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -219,18 +259,22 @@ export function AnalyticsPage() {
             </Card>
 
             <Card className="p-6">
-              <h3 className="font-semibold">Recent Campaigns</h3>
+              <h3 className="font-semibold">Event Performance</h3>
+              <p className="mt-1 text-xs text-[#5F5F59]">
+                {data?.eventAnalytics?.totalEvents ?? 0} total events ·{' '}
+                {data?.eventAnalytics?.totalEventCheckins ?? 0} check-ins
+              </p>
               <div className="mt-4 space-y-2">
-                {(data?.campaignStats ?? []).length === 0 ? (
-                  <p className="text-xs text-[#5F5F59]">No campaigns sent yet.</p>
+                {!(data?.eventAnalytics?.topEvents?.length) ? (
+                  <p className="text-xs text-[#5F5F59]">No event check-ins yet.</p>
                 ) : (
-                  data?.campaignStats.slice(0, 5).map((c) => (
+                  data.eventAnalytics.topEvents.map((ev) => (
                     <div
-                      key={c._id}
+                      key={ev._id}
                       className="flex items-center justify-between rounded-xl bg-[#F4F3EE] px-3 py-2 text-xs"
                     >
-                      <span className="truncate font-medium">{c.name}</span>
-                      <Badge variant="success">{c.stats?.delivered ?? 0} sent</Badge>
+                      <span className="truncate font-medium">{ev.name}</span>
+                      <Badge variant="primary">{ev.participantsCount} checked in</Badge>
                     </div>
                   ))
                 )}

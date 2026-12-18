@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const USER_ROLES = ['super_admin', 'owner', 'manager', 'staff'] as const;
+export const USER_ROLES = ['super_admin', 'owner', 'manager', 'staff', 'viewer'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const registerSchema = z.object({

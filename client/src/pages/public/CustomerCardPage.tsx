@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Eye,
   RefreshCw,
   Share2,
   Smartphone,
@@ -11,13 +12,17 @@ import {
   Star,
   Trash2,
   Users,
-  Wallet,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
 import { Input, Textarea } from '@/components/ui/Input';
 import { LoyaltyCardPreview } from '@/components/loyalty/LoyaltyCardPreview';
+import {
+  GoogleWalletLogoMark,
+  GoogleWalletPassView,
+} from '@/components/loyalty/GoogleWalletPassView';
 import { apiRequest } from '@/lib/api';
 import type { CardType } from '@fourthvisit/shared';
 
@@ -98,6 +103,12 @@ export function CustomerCardPage() {
   const [dynamicQrToken, setDynamicQrToken] = useState<string>('');
   const [counterQrInput, setCounterQrInput] = useState('');
   const [walletStatus, setWalletStatus] = useState<string | null>(null);
+  const [googleWalletData, setGoogleWalletData] = useState<{
+    mode: 'production' | 'sandbox';
+    saveUrl: string;
+    note?: string;
+  } | null>(null);
+  const [googleModalOpen, setGoogleModalOpen] = useState(false);
   const [spinMessage, setSpinMessage] = useState<string | null>(null);
   const [checkinMessage, setCheckinMessage] = useState<string | null>(null);
   const [rating, setRating] = useState(5);
@@ -127,21 +138,32 @@ export function CustomerCardPage() {
   useEffect(() => {
     void loadCard();
     void refreshDynamicQr();
-  }, [loadCard, refreshDynamicQr]);
+    if (publicToken) {
+      apiRequest<{ mode: 'production' | 'sandbox'; saveUrl: string; note?: string }>(
+        `/wallet/google/${publicToken}`,
+      )
+        .then(setGoogleWalletData)
+        .catch(() => {});
+    }
+  }, [loadCard, refreshDynamicQr, publicToken]);
 
   async function handleAppleWallet() {
     const res = await apiRequest<{ mode: string; note: string }>(`/wallet/apple/${publicToken}`);
     setWalletStatus(`Apple Wallet (${res.mode.toUpperCase()}): ${res.note}`);
   }
 
-  async function handleGoogleWallet() {
-    const res = await apiRequest<{ mode: string; saveUrl: string; note?: string }>(
-      `/wallet/google/${publicToken}`,
-    );
+  async function handleGoogleWalletFallback() {
+    const res =
+      googleWalletData ||
+      (await apiRequest<{ mode: 'production' | 'sandbox'; saveUrl: string; note?: string }>(
+        `/wallet/google/${publicToken}`,
+      ));
+    setGoogleWalletData(res);
     if (res.mode === 'production') {
-      window.open(res.saveUrl, '_blank', 'noopener');
+      window.location.href = res.saveUrl;
     } else {
-      setWalletStatus(`Google Wallet (${res.mode.toUpperCase()}): ${res.note}`);
+      setGoogleModalOpen(true);
+      setWalletStatus(res.note || 'Google Wallet Sandbox Preview opened.');
     }
   }
 
@@ -424,19 +446,46 @@ export function CustomerCardPage() {
             </Card>
 
             <Card className="space-y-3 p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-semibold">Add to Phone Wallet</h2>
-                <Badge variant="secondary">Wallet Ready</Badge>
+                <button
+                  type="button"
+                  onClick={() => setGoogleModalOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E3E3DD] bg-[#F4F3EE] px-2.5 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#E8F1E4]"
+                >
+                  <Eye className="h-3 w-3" />
+                  Google Wallet View
+                </button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Button variant="outline" onClick={() => void handleAppleWallet()}>
+                <button
+                  type="button"
+                  onClick={() => void handleAppleWallet()}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 text-sm font-semibold text-white transition hover:bg-[#222222]"
+                >
                   <Smartphone className="h-4 w-4" />
-                  Apple Wallet
-                </Button>
-                <Button variant="outline" onClick={() => void handleGoogleWallet()}>
-                  <Wallet className="h-4 w-4" />
-                  Google Wallet
-                </Button>
+                  Add to Apple Wallet
+                </button>
+                {googleWalletData?.mode === 'production' && googleWalletData.saveUrl ? (
+                  <a
+                    href={googleWalletData.saveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full border border-[#3C4043] bg-[#1F1F1F] px-5 text-sm font-semibold text-white transition hover:bg-[#2C2C2E]"
+                  >
+                    <GoogleWalletLogoMark className="h-5 w-5" />
+                    <span>Add to Google Wallet</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogleWalletFallback()}
+                    className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full border border-[#3C4043] bg-[#1F1F1F] px-5 text-sm font-semibold text-white transition hover:bg-[#2C2C2E]"
+                  >
+                    <GoogleWalletLogoMark className="h-5 w-5" />
+                    <span>Add to Google Wallet</span>
+                  </button>
+                )}
               </div>
               {walletStatus && (
                 <p className="rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3 text-xs text-[#5F5F59]">
@@ -444,6 +493,42 @@ export function CustomerCardPage() {
                 </p>
               )}
             </Card>
+
+            <Modal
+              open={googleModalOpen}
+              onClose={() => setGoogleModalOpen(false)}
+              title="Google Wallet Pass"
+              className="max-w-md"
+            >
+              <GoogleWalletPassView
+                shopName={data.program.appearance.shopName}
+                programName={data.program.name}
+                primaryColor={data.program.appearance.primaryColor}
+                logoUrl={data.program.appearance.logoUrl}
+                heroImageUrl={data.program.appearance.heroImageUrl}
+                customerName={data.customer.firstName}
+                metricLabel={data.card.cardType === 'points' ? 'POINTS' : 'STAMPS'}
+                metricValue={
+                  data.card.cardType === 'points'
+                    ? `${data.card.pointsBalance}`
+                    : `${data.card.currentStamps} / ${totalStampsTarget}`
+                }
+                secondaryLabel={data.card.cardType === 'stamp' ? 'TO GO' : 'STATUS'}
+                secondaryValue={
+                  data.card.cardType === 'stamp'
+                    ? stampsRemaining === 0
+                      ? 'Reward Ready!'
+                      : `${stampsRemaining} to go`
+                    : 'Active Member'
+                }
+                rewardName={data.program.stampConfig?.rewardName || data.program.name}
+                qrValue={`FV_CARD:${data.card.publicToken}`}
+                serialNumber={data.card.serialNumber}
+                saveUrl={googleWalletData?.saveUrl}
+                mode={googleWalletData?.mode ?? 'sandbox'}
+                note={googleWalletData?.note}
+              />
+            </Modal>
 
             {data.card.cardType === 'spin_to_win' && (
               <Card className="space-y-3 p-5">

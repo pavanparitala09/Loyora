@@ -74,12 +74,26 @@ export const qrService = {
   },
 
   async verifyAndConsumeToken(encodedToken: string, expectedBusinessId?: Types.ObjectId) {
+    const trimmed = encodedToken.trim();
+    if (/^fourthvisit:\/\/preview-pass/i.test(trimmed)) {
+      throw new BadRequestError(
+        'That is a sample preview QR. Ask the customer to show their saved Loyalty Card QR.',
+      );
+    }
+    if (/\/join\/[a-z0-9_-]+/i.test(trimmed)) {
+      throw new BadRequestError(
+        'That is your shop Join QR poster. Ask the customer to show their personal Loyalty Card QR instead.',
+      );
+    }
+
     let decoded: SignedQrPayload;
     try {
-      const json = Buffer.from(encodedToken, 'base64url').toString('utf8');
+      const json = Buffer.from(trimmed, 'base64url').toString('utf8');
       decoded = JSON.parse(json) as SignedQrPayload;
     } catch {
-      throw new BadRequestError('Malformed QR token');
+      throw new BadRequestError(
+        'Unrecognized QR code — please scan the QR shown on the customer’s loyalty card.',
+      );
     }
 
     if (

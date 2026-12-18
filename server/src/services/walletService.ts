@@ -16,6 +16,39 @@ export interface WalletCapabilities {
   };
 }
 
+function normalizeHexColor(hex?: string, fallback = '#1F2937'): string {
+  if (!hex) return fallback;
+  const clean = hex.trim();
+  if (/^#[0-9a-f]{6}$/i.test(clean)) return clean.toUpperCase();
+  if (/^#[0-9a-f]{3}$/i.test(clean)) {
+    return `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`.toUpperCase();
+  }
+  return fallback;
+}
+
+function resolveHttpsUri(url: string | undefined, publicWebOrigin: string, apiOrigin: string, fallbackPath: string): string {
+  if (url) {
+    if (url.startsWith('https://')) return url;
+    if (url.startsWith('/uploads') && apiOrigin.startsWith('https://')) {
+      return `${apiOrigin}${url}`;
+    }
+    if (url.startsWith('/') && publicWebOrigin.startsWith('https://')) {
+      return `${publicWebOrigin}${url}`;
+    }
+  }
+  const safeBase = publicWebOrigin.startsWith('https://')
+    ? publicWebOrigin
+    : 'https://loyora-server.vercel.app';
+  return `${safeBase}${fallbackPath}`;
+}
+
+function cleanPrivateKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/\\n/g, '\n');
+}
+
 export const walletService = {
   getCapabilities(): WalletCapabilities {
     const appleConfigured = Boolean(
@@ -125,7 +158,7 @@ export const walletService = {
         ],
       },
       barcode: {
-        message: `${env.appUrl}/card/${card.publicToken}`,
+        message: `FV_CARD:${card.publicToken}`,
         format: 'PKBarcodeFormatQR',
         messageEncoding: 'iso-8859-1',
       },
@@ -147,12 +180,99 @@ export const walletService = {
     card: ILoyaltyCard;
     customer: ICustomer;
     location?: ILocation | null;
+    requestOrigin?: string;
   }) {
-    const { business, program, card, customer, location } = params;
+    const { business, program, card, customer, location, requestOrigin } = params;
     const caps = this.getCapabilities().googleWallet;
-    const issuerId = env.googleWallet.issuerId || '3388000000000000000';
-    const classId = `${issuerId}.fv_${business.slug.replace(/[^a-z0-9_]/gi, '_')}`;
-    const objectId = `${issuerId}.card_${card.serialNumber}`;
+    const issuerId = env.googleWallet.issuerId.trim() || '3388000000000000000';
+    const cleanSlug = business.slug.replace(/[^a-z0-9_]/gi, '_');
+    const progSuffix = program._id.toString().slice(-6);
+    const classId = `${issuerId}.fv_${cleanSlug}_${progSuffix}`;
+    const cleanSerial = card.serialNumber.replace(/[^a-z0-9_.-]/gi, '_');
+    const objectId = `${issuerId}.card_${cleanSerial}`;
+
+    const originsList = Array.from(
+      new Set(
+        [
+          ...env.appUrl.split(',').map((u) => u.trim().replace(/\/+$/, '')),
+          requestOrigin?.trim().replace(/\/+$/, ''),
+          'https://loyora-server.vercel.app',
+        ].filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u))),
+      ),
+    );
+    const primaryOrigin =
+      originsList.find((u) => u.startsWith('https://')) ||
+      originsList[0] ||
+      'https://loyora-server.vercel.app';
+
+    const categoryImg =
+      program.appearance.category === 'barber'
+        ? 'barber.jpg'
+        : program.appearance.category === 'gym'
+          ? 'gym.jpg'
+          : 'cafe.jpg';
+
+    const programLogoUri = resolveHttpsUri(
+      program.appearance.logoUrl || business.logoUrl,
+      primaryOrigin,
+      env.apiUrl,
+      `/assets/categories/${categoryImg}`,
+    );
+
+    const heroUri =
+      program.appearance.heroImageUrl && program.appearance.heroImageUrl.startsWith('https://')
+        ? program.appearance.heroImageUrl
+        : undefined;
+
+    const totalStamps = program.stampConfig?.totalStamps ?? 8;
+    const remaining = Math.max(0, totalStamps - card.currentStamps);
+    const rewardTitle =
+      program.stampConfig?.rewardName ||
+      program.couponConfig?.couponTitle ||
+      program.name ||
+      'Loyalty Reward';
+
+    const loyaltyClass = {
+      id: classId,
+      issuerName: business.name.slice(0, 20),
+      programName: program.name || `${business.name} Loyalty`,
+      programLogo: {
+        sourceUri: { uri: programLogoUri },
+        contentDescription: {
+          defaultValue: { language: 'en-US', value: `${business.name} logo` },
+        },
+      },
+      ...(heroUri
+        ? {
+            heroImage: {
+              sourceUri: { uri: heroUri },
+              contentDescription: {
+                defaultValue: { language: 'en-US', value: `${business.name} card banner` },
+              },
+            },
+          }
+        : {}),
+      hexBackgroundColor: normalizeHexColor(program.appearance.primaryColor, '#1E293B'),
+      reviewStatus: 'UNDER_REVIEW',
+    };
+
+    const primaryLabel =
+      card.cardType === 'points'
+        ? 'POINTS'
+        : card.cardType === 'prepaid'
+          ? 'BALANCE'
+          : card.cardType === 'membership'
+            ? 'VISITS LEFT'
+            : 'STAMPS';
+
+    const primaryValue =
+      card.cardType === 'points'
+        ? `${card.pointsBalance}`
+        : card.cardType === 'prepaid'
+          ? `$${(card.prepaidBalanceCents / 100).toFixed(2)}`
+          : card.cardType === 'membership'
+            ? `${card.membershipVisitsRemaining}`
+            : `${card.currentStamps} / ${totalStamps}`;
 
     const loyaltyObject = {
       id: objectId,
@@ -161,15 +281,44 @@ export const walletService = {
       accountId: card.serialNumber,
       accountName: customer.firstName,
       loyaltyPoints: {
-        label: card.cardType === 'points' ? 'Points' : 'Stamps',
+        label: primaryLabel,
         balance: {
-          int: card.cardType === 'points' ? card.pointsBalance : card.currentStamps,
+          string: primaryValue,
         },
       },
+      secondaryLoyaltyPoints: {
+        label: card.cardType === 'stamp' ? 'TO GO' : 'STATUS',
+        balance: {
+          string:
+            card.cardType === 'stamp'
+              ? remaining === 0
+                ? 'Reward Ready!'
+                : `${remaining} to go`
+              : 'Active Member',
+        },
+      },
+      textModulesData: [
+        { id: 'reward', header: 'REWARD', body: rewardTitle },
+        { id: 'member', header: 'MEMBER', body: customer.firstName },
+      ],
       barcode: {
         type: 'QR_CODE',
-        value: card.publicToken,
+        value: `FV_CARD:${card.publicToken}`,
+        alternateText: card.serialNumber.replace(/^FV-/, ''),
       },
+      ...(primaryOrigin.startsWith('https://')
+        ? {
+            linksModuleData: {
+              uris: [
+                {
+                  uri: `${primaryOrigin}/card/${card.publicToken}`,
+                  description: 'View Digital Card & Rewards',
+                  id: 'web_card',
+                },
+              ],
+            },
+          }
+        : {}),
       locations:
         location?.coordinates?.lat && location?.coordinates?.lng
           ? [
@@ -182,32 +331,47 @@ export const walletService = {
     };
 
     if (caps.configured) {
-      const claims = {
-        iss: env.googleWallet.serviceAccountEmail,
-        aud: 'google',
-        origins: [env.appUrl],
-        typ: 'savetowallet',
-        payload: {
-          loyaltyObjects: [loyaltyObject],
-        },
-      };
-      const signedJwt = jwt.sign(claims, env.googleWallet.privateKey.replace(/\\n/g, '\n'), {
-        algorithm: 'RS256',
-      });
-      return {
-        mode: 'production' as const,
-        productionReady: true,
-        saveUrl: `https://pay.google.com/gp/v/save/${signedJwt}`,
-        loyaltyObject,
-      };
+      try {
+        const claims = {
+          iss: env.googleWallet.serviceAccountEmail.trim(),
+          aud: 'google',
+          origins: originsList,
+          typ: 'savetowallet',
+          payload: {
+            loyaltyClasses: [loyaltyClass],
+            loyaltyObjects: [loyaltyObject],
+          },
+        };
+        const signedJwt = jwt.sign(claims, cleanPrivateKey(env.googleWallet.privateKey), {
+          algorithm: 'RS256',
+        });
+        return {
+          mode: 'production' as const,
+          productionReady: true,
+          saveUrl: `https://pay.google.com/gp/v/save/${signedJwt}`,
+          loyaltyClass,
+          loyaltyObject,
+          note: 'Signed Google Wallet pass ready — tap Add to Google Wallet to save.',
+        };
+      } catch (err) {
+        return {
+          mode: 'sandbox' as const,
+          productionReady: false,
+          saveUrl: `${primaryOrigin}/card/${card.publicToken}?walletSandbox=google`,
+          loyaltyClass,
+          loyaltyObject,
+          note: `Google Wallet key signing error (${err instanceof Error ? err.message : 'invalid RSA private key'}). Check GOOGLE_WALLET_PRIVATE_KEY formatting in backend env.`,
+        };
+      }
     }
 
     return {
       mode: 'sandbox' as const,
       productionReady: false,
-      saveUrl: `${env.appUrl}/card/${card.publicToken}?walletSandbox=google`,
+      saveUrl: `${primaryOrigin}/card/${card.publicToken}?walletSandbox=google`,
+      loyaltyClass,
       loyaltyObject,
-      note: 'Sandbox mode: configure GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL, and GOOGLE_WALLET_PRIVATE_KEY for live Google Pay save links.',
+      note: 'Sandbox preview: add GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL, and GOOGLE_WALLET_PRIVATE_KEY on the backend to enable live Google Pay saving.',
     };
   },
 };

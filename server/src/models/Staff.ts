@@ -7,7 +7,8 @@ export interface IStaff extends Document {
   userId?: Types.ObjectId;
   name: string;
   email: string;
-  role: Extract<UserRole, 'owner' | 'manager' | 'staff'>;
+  role: Extract<UserRole, 'owner' | 'manager' | 'staff' | 'viewer'>;
+  permissions?: string[];
   locationIds: Types.ObjectId[];
   status: 'invited' | 'active' | 'revoked';
   inviteTokenHash?: string | null;
@@ -26,9 +27,10 @@ const staffSchema = new Schema<IStaff>(
     email: { type: String, required: true, lowercase: true, trim: true },
     role: {
       type: String,
-      enum: ['owner', 'manager', 'staff'],
+      enum: ['owner', 'manager', 'staff', 'viewer'],
       default: 'staff',
     },
+    permissions: [{ type: String }],
     locationIds: [{ type: Schema.Types.ObjectId, ref: 'Location' }],
     status: {
       type: String,

@@ -66,6 +66,7 @@ walletRouter.get('/google/:publicToken', async (req, res, next) => {
       card,
       customer,
       location,
+      requestOrigin: req.headers.origin,
     });
     res.json({ success: true, data: link });
   } catch (err) {

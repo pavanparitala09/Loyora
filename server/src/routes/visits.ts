@@ -89,13 +89,13 @@ visitsRouter.post('/', validateBody(recordVisitSchema), async (req, res, next) =
     if (rawScan) {
       // Support scanning a full /card/:publicToken URL, FV_CARD:<token>, raw publicToken, or signed qrToken
       const urlMatch = rawScan.match(/\/card\/([a-f0-9]{16,})/i);
-      const prefixedMatch = rawScan.match(/^FV_CARD:([a-f0-9]{16,})$/i);
+      const prefixedMatch = rawScan.match(/^FV_CARD:\s*([a-f0-9]{16,})/i);
       if (urlMatch) {
-        publicTokenLookup = urlMatch[1];
+        publicTokenLookup = urlMatch[1].toLowerCase();
       } else if (prefixedMatch) {
-        publicTokenLookup = prefixedMatch[1];
-      } else if (/^[a-f0-9]{32}$/i.test(rawScan)) {
-        publicTokenLookup = rawScan;
+        publicTokenLookup = prefixedMatch[1].toLowerCase();
+      } else if (/^[a-f0-9]{16,}$/i.test(rawScan)) {
+        publicTokenLookup = rawScan.toLowerCase();
       } else {
         const { decoded, tokenDoc } = await qrService.verifyAndConsumeToken(
           rawScan,

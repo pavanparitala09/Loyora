@@ -64,6 +64,8 @@ loyaltyProgramsRouter.patch(
       if (!program) throw new NotFoundError('Loyalty program not found');
 
       Object.assign(program, req.body);
+      if (req.body.status === 'active') program.isActive = true;
+      if (req.body.status === 'paused' || req.body.status === 'draft') program.isActive = false;
       await program.save();
       res.json({ success: true, data: program });
     } catch (err) {

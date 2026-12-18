@@ -97,8 +97,9 @@ export function LoyaltyCardPreview({
   useEffect(() => {
     let active = true;
     QRCode.toDataURL(qrValue, {
-      width: 240,
-      margin: 1,
+      width: 320,
+      margin: 2,
+      errorCorrectionLevel: 'M',
       color: { dark: '#111111', light: '#FFFFFF' },
     })
       .then((url) => {

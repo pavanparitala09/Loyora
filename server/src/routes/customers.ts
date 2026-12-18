@@ -1,11 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  AuditLog,
   Business,
   Customer,
+  EventCheckin,
+  Feedback,
   Location,
   LoyaltyCard,
   LoyaltyProgram,
+  Message,
+  Notification,
   PointTransaction,
   Referral,
   RewardRedemption,
@@ -13,7 +18,7 @@ import {
   Visit,
   type ICustomer,
 } from '../models/index.js';
-import { requireAuth, requireTenantAccess } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { randomToken } from '../utils/crypto.js';
 import { BadRequestError, NotFoundError } from '../utils/errors.js';
@@ -333,32 +338,43 @@ customersRouter.get('/:id', async (req, res, next) => {
     });
     if (!customer) throw new NotFoundError('Customer not found');
 
-    const [cards, visits, redemptions, stamps, points, referrals] = await Promise.all([
-      LoyaltyCard.find({
-        businessId: req.business!._id,
-        customerId: customer._id,
-        status: { $ne: 'deleted' },
-      }).populate('programId'),
-      Visit.find({ businessId: req.business!._id, customerId: customer._id })
-        .populate('staffId', 'name role')
-        .sort({ createdAt: -1 })
-        .limit(40),
-      RewardRedemption.find({ businessId: req.business!._id, customerId: customer._id })
-        .populate('staffId', 'name role')
-        .sort({ createdAt: -1 })
-        .limit(40),
-      StampTransaction.find({ businessId: req.business!._id, customerId: customer._id })
-        .populate('staffId', 'name role')
-        .sort({ createdAt: -1 })
-        .limit(60),
-      PointTransaction.find({ businessId: req.business!._id, customerId: customer._id })
-        .populate('staffId', 'name role')
-        .sort({ createdAt: -1 })
-        .limit(40),
-      Referral.find({ businessId: req.business!._id, referrerCustomerId: customer._id })
-        .populate('referredCustomerId', 'firstName totalVisits createdAt')
-        .sort({ createdAt: -1 }),
-    ]);
+    const [cards, visits, redemptions, stamps, points, referrals, eventCheckins, feedback, messages] =
+      await Promise.all([
+        LoyaltyCard.find({
+          businessId: req.business!._id,
+          customerId: customer._id,
+          status: { $ne: 'deleted' },
+        }).populate('programId'),
+        Visit.find({ businessId: req.business!._id, customerId: customer._id })
+          .populate('staffId', 'name role')
+          .sort({ createdAt: -1 })
+          .limit(40),
+        RewardRedemption.find({ businessId: req.business!._id, customerId: customer._id })
+          .populate('staffId', 'name role')
+          .sort({ createdAt: -1 })
+          .limit(40),
+        StampTransaction.find({ businessId: req.business!._id, customerId: customer._id })
+          .populate('staffId', 'name role')
+          .sort({ createdAt: -1 })
+          .limit(60),
+        PointTransaction.find({ businessId: req.business!._id, customerId: customer._id })
+          .populate('staffId', 'name role')
+          .sort({ createdAt: -1 })
+          .limit(40),
+        Referral.find({ businessId: req.business!._id, referrerCustomerId: customer._id })
+          .populate('referredCustomerId', 'firstName totalVisits createdAt')
+          .sort({ createdAt: -1 }),
+        EventCheckin.find({ businessId: req.business!._id, customerId: customer._id })
+          .populate('eventId', 'name startAt rewardMode')
+          .sort({ checkedInAt: -1 })
+          .limit(40),
+        Feedback.find({ businessId: req.business!._id, customerId: customer._id })
+          .sort({ createdAt: -1 })
+          .limit(20),
+        Message.find({ businessId: req.business!._id, customerId: customer._id })
+          .sort({ createdAt: -1 })
+          .limit(30),
+      ]);
 
     res.json({
       success: true,
@@ -376,6 +392,9 @@ customersRouter.get('/:id', async (req, res, next) => {
         stamps,
         points,
         referrals,
+        eventCheckins,
+        feedback,
+        messages,
       },
     });
   } catch (err) {
@@ -445,3 +464,169 @@ customersRouter.post('/', async (req, res, next) => {
     next(err);
   }
 });
+
+// Manual stamp adjustment with mandatory audit reason
+customersRouter.post(
+  '/:id/stamps/adjust',
+  requireRole('owner', 'manager'),
+  validateBody(
+    z.object({
+      cardId: z.string(),
+      delta: z.number().int().refine((n) => n !== 0 && n >= -20 && n <= 20, 'Delta must be non-zero between -20 and 20'),
+      reason: z.string().trim().min(3, 'Reason is required for stamp adjustments').max(240),
+    }),
+  ),
+  async (req, res, next) => {
+    try {
+      const { cardId, delta, reason } = req.body;
+      const card = await LoyaltyCard.findOne({
+        _id: cardId,
+        customerId: req.params.id,
+        businessId: req.business!._id,
+        status: { $ne: 'deleted' },
+      });
+      if (!card) throw new NotFoundError('Loyalty card not found');
+
+      const nextBalance = Math.max(0, card.currentStamps + delta);
+      const actualDelta = nextBalance - card.currentStamps;
+      card.currentStamps = nextBalance;
+      if (actualDelta > 0) card.lifetimeStamps += actualDelta;
+      card.lastActivityAt = new Date();
+      await card.save();
+
+      const tx = await StampTransaction.create({
+        businessId: req.business!._id,
+        locationId: card.locationId,
+        programId: card.programId,
+        customerId: card.customerId,
+        cardId: card._id,
+        staffId: req.staffMembership?._id,
+        delta: actualDelta,
+        balanceAfter: card.currentStamps,
+        type: 'adjustment',
+        note: `${req.user!.name}: ${reason}`,
+      });
+
+      await AuditLog.create({
+        businessId: req.business!._id,
+        actorUserId: req.user!._id,
+        action: actualDelta >= 0 ? 'customer.stamps.added' : 'customer.stamps.removed',
+        resourceType: 'LoyaltyCard',
+        resourceId: card._id.toString(),
+        metadata: { delta: actualDelta, reason, customerId: req.params.id },
+      });
+
+      res.json({ success: true, data: { card, transaction: tx } });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Manual points adjustment with mandatory reason
+customersRouter.post(
+  '/:id/points/adjust',
+  requireRole('owner', 'manager'),
+  validateBody(
+    z.object({
+      cardId: z.string(),
+      delta: z.number().int().refine((n) => n !== 0 && n >= -10000 && n <= 10000),
+      reason: z.string().trim().min(3, 'Reason is required for points adjustments').max(240),
+    }),
+  ),
+  async (req, res, next) => {
+    try {
+      const { cardId, delta, reason } = req.body;
+      const card = await LoyaltyCard.findOne({
+        _id: cardId,
+        customerId: req.params.id,
+        businessId: req.business!._id,
+        status: { $ne: 'deleted' },
+      });
+      if (!card) throw new NotFoundError('Loyalty card not found');
+
+      const nextBalance = Math.max(0, card.pointsBalance + delta);
+      const actualDelta = nextBalance - card.pointsBalance;
+      card.pointsBalance = nextBalance;
+      if (actualDelta > 0) card.lifetimePoints += actualDelta;
+      card.lastActivityAt = new Date();
+      await card.save();
+
+      const tx = await PointTransaction.create({
+        businessId: req.business!._id,
+        locationId: card.locationId,
+        programId: card.programId,
+        customerId: card.customerId,
+        cardId: card._id,
+        staffId: req.staffMembership?._id,
+        kind: 'points',
+        delta: actualDelta,
+        balanceAfter: card.pointsBalance,
+        type: 'adjustment',
+        note: `${req.user!.name}: ${reason}`,
+      });
+
+      await AuditLog.create({
+        businessId: req.business!._id,
+        actorUserId: req.user!._id,
+        action: 'customer.points.adjusted',
+        resourceType: 'LoyaltyCard',
+        resourceId: card._id.toString(),
+        metadata: { delta: actualDelta, reason, customerId: req.params.id },
+      });
+
+      res.json({ success: true, data: { card, transaction: tx } });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Suspend / reactivate customer account
+customersRouter.patch(
+  '/:id/status',
+  requireRole('owner', 'manager'),
+  validateBody(z.object({ status: z.enum(['active', 'suspended']) })),
+  async (req, res, next) => {
+    try {
+      const customer = await Customer.findOneAndUpdate(
+        { _id: req.params.id, businessId: req.business!._id, status: { $ne: 'deleted' } },
+        { $set: { status: req.body.status } },
+        { new: true },
+      );
+      if (!customer) throw new NotFoundError('Customer not found');
+
+      await AuditLog.create({
+        businessId: req.business!._id,
+        actorUserId: req.user!._id,
+        action: `customer.status.${req.body.status}`,
+        resourceType: 'Customer',
+        resourceId: customer._id.toString(),
+      });
+
+      res.json({ success: true, data: customer });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Save internal customer notes
+customersRouter.patch(
+  '/:id/notes',
+  requireRole('owner', 'manager', 'staff'),
+  validateBody(z.object({ internalNotes: z.string().max(2000) })),
+  async (req, res, next) => {
+    try {
+      const customer = await Customer.findOneAndUpdate(
+        { _id: req.params.id, businessId: req.business!._id },
+        { $set: { internalNotes: req.body.internalNotes } },
+        { new: true },
+      );
+      if (!customer) throw new NotFoundError('Customer not found');
+      res.json({ success: true, data: customer });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

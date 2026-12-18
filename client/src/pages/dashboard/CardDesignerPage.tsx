@@ -422,8 +422,8 @@ export function CardDesignerPage({
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-12">
-        <Card className="space-y-6 p-6 lg:col-span-7">
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="order-2 space-y-6 p-4 sm:p-6 lg:order-1 lg:col-span-7">
           {programs && programs.length > 0 && (
             <Select
               label="Editing Program"
@@ -806,9 +806,9 @@ export function CardDesignerPage({
           </div>
         </Card>
 
-        <div className="space-y-4 lg:col-span-5">
-          <Card className="p-6">
-            <p className="mb-4 text-center text-xs font-semibold uppercase tracking-wider text-[#5F5F59]">
+        <div className="order-1 space-y-4 lg:order-2 lg:col-span-5">
+          <Card className="p-4 sm:p-6 lg:sticky lg:top-24">
+            <p className="mb-3 text-center text-xs font-semibold uppercase tracking-wider text-[#5F5F59]">
               Live Customer Pass Preview
             </p>
             <LoyaltyCardPreview

@@ -18,6 +18,7 @@ import {
 } from '@/pages/public/LegalPages';
 import { CustomerJoinPage } from '@/pages/public/CustomerJoinPage';
 import { CustomerCardPage } from '@/pages/public/CustomerCardPage';
+import { EventCheckinPage } from '@/pages/public/EventCheckinPage';
 
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { SignupWizardPage } from '@/pages/auth/SignupWizardPage';
@@ -32,9 +33,16 @@ import { DashboardOverviewPage } from '@/pages/dashboard/DashboardOverviewPage';
 import { CardHubPage } from '@/pages/dashboard/CardHubPage';
 import { CustomersPage } from '@/pages/dashboard/CustomersPage';
 import { CustomerDetailPage } from '@/pages/dashboard/CustomerDetailPage';
-import { CampaignsPage } from '@/pages/dashboard/CampaignsPage';
+import { EventsPage } from '@/pages/dashboard/EventsPage';
+import { EventDetailPage } from '@/pages/dashboard/EventDetailPage';
+import { RewardsPage } from '@/pages/dashboard/RewardsPage';
+import { QrScannerHubPage } from '@/pages/dashboard/QrScannerHubPage';
 import { AnalyticsPage } from '@/pages/dashboard/AnalyticsPage';
-import { ShopSettingsPage } from '@/pages/dashboard/ShopSettingsPage';
+import { ReferralsPage } from '@/pages/dashboard/ReferralsPage';
+import { StaffPage } from '@/pages/dashboard/StaffPage';
+import { NotificationsPage } from '@/pages/dashboard/NotificationsPage';
+import { BillingPage } from '@/pages/dashboard/BillingPage';
+import { SettingsPage } from '@/pages/dashboard/SettingsPage';
 import { CounterStationPage } from '@/pages/counter/CounterStationPage';
 
 export function App() {
@@ -66,9 +74,10 @@ export function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/verify-email" element={<MarketingLayout><VerifyEmailPage /></MarketingLayout>} />
 
-        {/* Public Customer Guest Onboarding & Card */}
+        {/* Public Customer Guest Onboarding, Card & Event Check-In */}
         <Route path="/join/:businessSlug" element={<CustomerJoinPage />} />
         <Route path="/card/:publicToken" element={<CustomerCardPage />} />
+        <Route path="/event/:eventToken" element={<EventCheckinPage />} />
 
         {/* Protected Onboarding & Counter Station */}
         <Route
@@ -88,20 +97,26 @@ export function App() {
           }
         />
 
-        {/* Protected Merchant Dashboard */}
+        {/* Protected Merchant Dashboard (All 15 Sidebar Modules) */}
         <Route path="/dashboard" element={<ProtectedRoute><DashboardOverviewPage /></ProtectedRoute>} />
+        <Route path="/dashboard/program" element={<ProtectedRoute><CardHubPage defaultTab="design" /></ProtectedRoute>} />
         <Route path="/dashboard/card" element={<ProtectedRoute><CardHubPage defaultTab="design" /></ProtectedRoute>} />
         <Route path="/dashboard/designer" element={<ProtectedRoute><CardHubPage defaultTab="design" /></ProtectedRoute>} />
         <Route path="/dashboard/programs" element={<ProtectedRoute><CardHubPage defaultTab="programs" /></ProtectedRoute>} />
         <Route path="/dashboard/counter-kit" element={<ProtectedRoute><CardHubPage defaultTab="kit" /></ProtectedRoute>} />
         <Route path="/dashboard/customers" element={<ProtectedRoute><CustomersPage /></ProtectedRoute>} />
         <Route path="/dashboard/customers/:id" element={<ProtectedRoute><CustomerDetailPage /></ProtectedRoute>} />
-        <Route path="/dashboard/campaigns" element={<ProtectedRoute><CampaignsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/events/:id" element={<ProtectedRoute><EventDetailPage /></ProtectedRoute>} />
+        <Route path="/dashboard/rewards" element={<ProtectedRoute><RewardsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/qr" element={<ProtectedRoute><QrScannerHubPage /></ProtectedRoute>} />
         <Route path="/dashboard/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
-        <Route path="/dashboard/shop" element={<ProtectedRoute><ShopSettingsPage defaultTab="locations" /></ProtectedRoute>} />
-        <Route path="/dashboard/locations" element={<ProtectedRoute><ShopSettingsPage defaultTab="locations" /></ProtectedRoute>} />
-        <Route path="/dashboard/staff" element={<ProtectedRoute><ShopSettingsPage defaultTab="staff" /></ProtectedRoute>} />
-        <Route path="/dashboard/billing" element={<ProtectedRoute><ShopSettingsPage defaultTab="billing" /></ProtectedRoute>} />
+        <Route path="/dashboard/referrals" element={<ProtectedRoute><ReferralsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/staff" element={<ProtectedRoute><StaffPage /></ProtectedRoute>} />
+        <Route path="/dashboard/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/billing" element={<ProtectedRoute><BillingPage /></ProtectedRoute>} />
+        <Route path="/dashboard/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/shop" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

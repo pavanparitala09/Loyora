@@ -1,0 +1,334 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bell, Check, Lock, Settings as SettingsIcon, ShieldCheck, Store, Wallet } from 'lucide-react';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input, Textarea } from '@/components/ui/Input';
+import { Badge } from '@/components/ui/Badge';
+import { apiRequest } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+
+type SettingsTab = 'profile' | 'loyalty' | 'account' | 'notifications' | 'integrations';
+
+export function SettingsPage() {
+  const { user, refreshSession } = useAuth();
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<SettingsTab>('profile');
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const { data } = useQuery({
+    queryKey: ['business-current'],
+    queryFn: () =>
+      apiRequest<{
+        business: {
+          name: string;
+          description?: string;
+          contactEmail?: string;
+          contactPhone?: string;
+          websiteUrl?: string;
+          timezone: string;
+          currency: string;
+          googleReviewUrl?: string;
+          googleReviewThresholdVisits: number;
+          notificationPrefs?: {
+            ownerEmailAlerts: boolean;
+            ownerInAppAlerts: boolean;
+            customerEmailAlerts: boolean;
+            postVisitFeedbackPrompt: boolean;
+          };
+        };
+      }>('/businesses/current'),
+  });
+
+  const [bizName, setBizName] = useState('');
+  const [description, setDescription] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [timezone, setTimezone] = useState('America/New_York');
+  const [googleReviewUrl, setGoogleReviewUrl] = useState('');
+  const [googleThreshold, setGoogleThreshold] = useState(3);
+  const [ownerEmailAlerts, setOwnerEmailAlerts] = useState(true);
+  const [ownerInAppAlerts, setOwnerInAppAlerts] = useState(true);
+  const [customerEmailAlerts, setCustomerEmailAlerts] = useState(true);
+  const [postVisitFeedbackPrompt, setPostVisitFeedbackPrompt] = useState(true);
+
+  useEffect(() => {
+    if (data?.business) {
+      const b = data.business;
+      setBizName(b.name || '');
+      setDescription(b.description || '');
+      setContactEmail(b.contactEmail || '');
+      setContactPhone(b.contactPhone || '');
+      setWebsiteUrl(b.websiteUrl || '');
+      setTimezone(b.timezone || 'America/New_York');
+      setGoogleReviewUrl(b.googleReviewUrl || '');
+      setGoogleThreshold(b.googleReviewThresholdVisits ?? 3);
+      if (b.notificationPrefs) {
+        setOwnerEmailAlerts(b.notificationPrefs.ownerEmailAlerts);
+        setOwnerInAppAlerts(b.notificationPrefs.ownerInAppAlerts);
+        setCustomerEmailAlerts(b.notificationPrefs.customerEmailAlerts);
+        setPostVisitFeedbackPrompt(b.notificationPrefs.postVisitFeedbackPrompt);
+      }
+    }
+  }, [data]);
+
+  async function saveBusiness(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setNotice(null);
+    try {
+      await apiRequest('/businesses/current', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: bizName,
+          description,
+          contactEmail,
+          contactPhone,
+          websiteUrl,
+          timezone,
+          googleReviewUrl,
+          googleReviewThresholdVisits: googleThreshold,
+          notificationPrefs: {
+            ownerEmailAlerts,
+            ownerInAppAlerts,
+            customerEmailAlerts,
+            postVisitFeedbackPrompt,
+          },
+        }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['business-current'] });
+      await refreshSession();
+      setNotice({ ok: true, text: 'Settings saved successfully.' });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : 'Unable to save settings' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const tabs: Array<{ id: SettingsTab; label: string; icon: typeof Store }> = [
+    { id: 'profile', label: 'Business Profile', icon: Store },
+    { id: 'loyalty', label: 'Loyalty Rules', icon: SettingsIcon },
+    { id: 'account', label: 'Account & Roles', icon: ShieldCheck },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'integrations', label: 'Integrations', icon: Wallet },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-[24px] border border-[#E3E3DD] bg-white p-5 sm:p-6">
+        <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Settings</h1>
+        <p className="mt-1 text-xs text-[#5F5F59] sm:text-sm">
+          Manage business details, loyalty defaults, account security, notifications, and integrations.
+        </p>
+
+        <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1">
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                  tab === t.id
+                    ? 'bg-[#B8F000] text-[#111111]'
+                    : 'bg-[#F4F3EE] text-[#5F5F59] hover:text-[#111111]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {notice && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+            notice.ok
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+              : 'border-rose-300 bg-rose-50 text-rose-800'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      {tab === 'profile' && (
+        <Card className="p-5 sm:p-6">
+          <form onSubmit={saveBusiness} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Business Name"
+                value={bizName}
+                onChange={(e) => setBizName(e.target.value)}
+              />
+              <Input
+                label="Timezone"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+              />
+            </div>
+            <Textarea
+              label="Business Description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input
+                label="Contact Email"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+              />
+              <Input
+                label="Contact Phone"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+              />
+              <Input
+                label="Website URL"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="primary" isLoading={saving}>
+              <Check className="h-4 w-4" />
+              Save Business Profile
+            </Button>
+          </form>
+        </Card>
+      )}
+
+      {tab === 'loyalty' && (
+        <Card className="space-y-4 p-5 sm:p-6">
+          <form onSubmit={saveBusiness} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Business Category / Default Reward"
+                placeholder="Free Coffee"
+                value={googleReviewUrl}
+                onChange={(e) => setGoogleReviewUrl(e.target.value)}
+              />
+              <Input
+                label="Minimum Visits Before Review Link"
+                type="number"
+                min={1}
+                value={googleThreshold}
+                onChange={(e) => setGoogleThreshold(Number(e.target.value))}
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="primary" isLoading={saving}>
+                Save Loyalty Defaults
+              </Button>
+              <Link to="/dashboard/program">
+                <Button type="button" variant="outline">
+                  Configure Stamp Card & Rules →
+                </Button>
+              </Link>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {tab === 'account' && (
+        <Card className="space-y-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F4F3EE] p-4">
+            <div>
+              <p className="font-bold text-[#111111]">{user?.name}</p>
+              <p className="text-xs text-[#5F5F59]">{user?.email}</p>
+            </div>
+            <Badge variant="primary">Role: {user?.role}</Badge>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/forgot-password">
+              <Button variant="outline" size="sm">
+                <Lock className="h-3.5 w-3.5" />
+                Reset / Update Password
+              </Button>
+            </Link>
+            <Link to="/dashboard/staff">
+              <Button variant="outline" size="sm">
+                Manage Team & Roles →
+              </Button>
+            </Link>
+          </div>
+        </Card>
+      )}
+
+      {tab === 'notifications' && (
+        <Card className="p-5 sm:p-6">
+          <form onSubmit={saveBusiness} className="space-y-3 text-sm">
+            <label className="flex items-center gap-2.5">
+              <input
+                type="checkbox"
+                checked={ownerInAppAlerts}
+                onChange={(e) => setOwnerInAppAlerts(e.target.checked)}
+                className="accent-[#111111]"
+              />
+              <span>In-app notifications for new members, events, and redemptions</span>
+            </label>
+            <label className="flex items-center gap-2.5">
+              <input
+                type="checkbox"
+                checked={ownerEmailAlerts}
+                onChange={(e) => setOwnerEmailAlerts(e.target.checked)}
+                className="accent-[#111111]"
+              />
+              <span>Owner summary email notifications</span>
+            </label>
+            <label className="flex items-center gap-2.5">
+              <input
+                type="checkbox"
+                checked={customerEmailAlerts}
+                onChange={(e) => setCustomerEmailAlerts(e.target.checked)}
+                className="accent-[#111111]"
+              />
+              <span>Customer welcome & milestone email alerts</span>
+            </label>
+            <Button type="submit" variant="primary" isLoading={saving} className="mt-2">
+              Save Notification Preferences
+            </Button>
+          </form>
+        </Card>
+      )}
+
+      {tab === 'integrations' && (
+        <Card className="space-y-3 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3E3DD] p-4">
+            <div>
+              <p className="font-bold text-[#111111]">Google Wallet API</p>
+              <p className="text-xs text-[#5F5F59]">
+                Configured on backend environment (`GOOGLE_WALLET_ISSUER_ID`).
+              </p>
+            </div>
+            <Badge variant="success">Integrated</Badge>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3E3DD] p-4">
+            <div>
+              <p className="font-bold text-[#111111]">Apple Wallet PassKit</p>
+              <p className="text-xs text-[#5F5F59]">
+                Sandbox mode active until Apple Pass Type Certificate is supplied in server env.
+              </p>
+            </div>
+            <Badge variant="warning">Sandbox</Badge>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3E3DD] p-4">
+            <div>
+              <p className="font-bold text-[#111111]">Cloudinary Media Storage</p>
+              <p className="text-xs text-[#5F5F59]">
+                Handles shop logos, card cover photos, and event banners.
+              </p>
+            </div>
+            <Badge variant="success">Connected</Badge>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

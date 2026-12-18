@@ -5,10 +5,25 @@ export interface ILoyaltyProgram extends Document {
   _id: Types.ObjectId;
   businessId: Types.ObjectId;
   name: string;
+  description?: string;
   cardType: CardType;
+  status: 'active' | 'paused' | 'draft';
   isActive: boolean;
   isDefault: boolean;
+  startDate?: Date | null;
+  endDate?: Date | null;
   visitCooldownMinutes: number;
+  rules?: {
+    stampsPerVisit: number;
+    spendRuleEnabled: boolean;
+    spendPerStampCents: number;
+    minPurchaseCents: number;
+    maxStampsPerTx: number;
+    allowMultiplePerDay: boolean;
+    allowEventStacking: boolean;
+    stampExpirationDays: number | null;
+    eligibility: 'all' | 'new' | 'regular';
+  };
   appearance: {
     shopName: string;
     category: BusinessCategory;
@@ -90,6 +105,7 @@ const loyaltyProgramSchema = new Schema<ILoyaltyProgram>(
   {
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true, index: true },
     name: { type: String, required: true, trim: true },
+    description: { type: String, trim: true, default: '' },
     cardType: {
       type: String,
       enum: [
@@ -104,9 +120,27 @@ const loyaltyProgramSchema = new Schema<ILoyaltyProgram>(
       ],
       required: true,
     },
+    status: {
+      type: String,
+      enum: ['active', 'paused', 'draft'],
+      default: 'active',
+    },
     isActive: { type: Boolean, default: true },
     isDefault: { type: Boolean, default: false },
+    startDate: { type: Date, default: null },
+    endDate: { type: Date, default: null },
     visitCooldownMinutes: { type: Number, default: 15 },
+    rules: {
+      stampsPerVisit: { type: Number, default: 1 },
+      spendRuleEnabled: { type: Boolean, default: false },
+      spendPerStampCents: { type: Number, default: 1000 },
+      minPurchaseCents: { type: Number, default: 0 },
+      maxStampsPerTx: { type: Number, default: 5 },
+      allowMultiplePerDay: { type: Boolean, default: true },
+      allowEventStacking: { type: Boolean, default: true },
+      stampExpirationDays: { type: Number, default: null },
+      eligibility: { type: String, enum: ['all', 'new', 'regular'], default: 'all' },
+    },
     appearance: {
       shopName: { type: String, required: true },
       category: { type: String, default: 'cafe' },

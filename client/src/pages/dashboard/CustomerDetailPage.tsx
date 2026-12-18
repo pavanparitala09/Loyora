@@ -61,6 +61,8 @@ interface CustomerDetailResponse {
     averageVisitIntervalDays?: number;
     lastVisitAt?: string;
     segment: 'new' | 'regular' | 'at_risk' | 'lapsed';
+    status?: 'active' | 'suspended' | 'deletion_requested' | 'deleted';
+    internalNotes?: string;
     createdAt: string;
   };
   business?: {
@@ -108,6 +110,27 @@ interface CustomerDetailResponse {
     _id: string;
     status: string;
     referredCustomerId?: { firstName?: string; totalVisits?: number };
+    createdAt: string;
+  }>;
+  eventCheckins?: Array<{
+    _id: string;
+    stampsAwarded: number;
+    pointsAwarded: number;
+    rewardSummary: string;
+    checkedInAt: string;
+    eventId?: { _id: string; name: string };
+  }>;
+  feedback?: Array<{
+    _id: string;
+    rating: number;
+    comment?: string;
+    ownerResponse?: string;
+    createdAt: string;
+  }>;
+  messages?: Array<{
+    _id: string;
+    title: string;
+    status: string;
     createdAt: string;
   }>;
 }
@@ -518,6 +541,72 @@ export function CustomerDetailPage() {
     }
   }
 
+  const [adjustDelta, setAdjustDelta] = useState(1);
+  const [adjustReason, setAdjustReason] = useState('');
+  const [notesDraft, setNotesDraft] = useState<string | null>(null);
+
+  async function submitStampAdjustment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!primaryCard || !data) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      await apiRequest(`/customers/${data.customer._id}/stamps/adjust`, {
+        method: 'POST',
+        body: JSON.stringify({
+          cardId: primaryCard._id,
+          delta: adjustDelta,
+          reason: adjustReason,
+        }),
+      });
+      setAdjustReason('');
+      setToast({
+        ok: true,
+        text: `${adjustDelta > 0 ? '+' : ''}${adjustDelta} stamp adjustment recorded.`,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['customer-detail', id] });
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Adjustment failed' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleSuspend() {
+    if (!data) return;
+    setBusy(true);
+    try {
+      const nextStatus = data.customer.status === 'suspended' ? 'active' : 'suspended';
+      await apiRequest(`/customers/${data.customer._id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setToast({ ok: true, text: `Customer marked ${nextStatus}.` });
+      await queryClient.invalidateQueries({ queryKey: ['customer-detail', id] });
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Status update failed' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveInternalNotes() {
+    if (!data || notesDraft === null) return;
+    setBusy(true);
+    try {
+      await apiRequest(`/customers/${data.customer._id}/notes`, {
+        method: 'PATCH',
+        body: JSON.stringify({ internalNotes: notesDraft }),
+      });
+      setToast({ ok: true, text: 'Internal customer note saved.' });
+      await queryClient.invalidateQueries({ queryKey: ['customer-detail', id] });
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Save notes failed' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="py-12 text-center text-sm text-[#5F5F59]">Loading customer details…</div>
@@ -920,6 +1009,91 @@ export function CustomerDetailPage() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Mandatory-Reason Adjustment + Event History + Internal Notes */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {primaryCard && (
+              <section className="rounded-[24px] border border-[#E3E3DD] bg-white p-5">
+                <h2 className="text-base font-bold">Manual Stamp Adjustment (Audited)</h2>
+                <p className="mt-0.5 text-xs text-[#5F5F59]">
+                  Add or remove stamps with a required reason recorded in the ledger.
+                </p>
+                <form onSubmit={submitStampAdjustment} className="mt-3 space-y-2.5">
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min={-20}
+                      max={20}
+                      value={adjustDelta}
+                      onChange={(e) => setAdjustDelta(Number(e.target.value))}
+                      className="h-9 w-24 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] px-3 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      placeholder="Mandatory reason (e.g. Missed scan at counter)…"
+                      value={adjustReason}
+                      onChange={(e) => setAdjustReason(e.target.value)}
+                      className="h-9 flex-1 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] px-3 text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-xl bg-[#111111] px-4 py-2 text-xs font-bold text-white"
+                    >
+                      Apply Adjustment
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void toggleSuspend()}
+                      className="rounded-xl border border-[#E3E3DD] px-4 py-2 text-xs font-bold text-[#111111]"
+                    >
+                      {customer.status === 'suspended' ? 'Reactivate Account' : 'Suspend Account'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+
+            <section className="rounded-[24px] border border-[#E3E3DD] bg-white p-5">
+              <h2 className="text-base font-bold">Internal Notes & Event Attendance</h2>
+              <textarea
+                rows={2}
+                placeholder="Staff-only notes about this customer…"
+                value={notesDraft ?? customer.internalNotes ?? ''}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] p-2.5 text-xs"
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void saveInternalNotes()}
+                className="mt-2 rounded-xl bg-[#B8F000] px-4 py-1.5 text-xs font-bold text-[#111111]"
+              >
+                Save Note
+              </button>
+
+              {data.eventCheckins && data.eventCheckins.length > 0 && (
+                <div className="mt-3 border-t border-[#E3E3DD] pt-2.5">
+                  <p className="text-xs font-bold text-[#5F5F59]">Event Attendance</p>
+                  <ul className="mt-1 space-y-1 text-xs">
+                    {data.eventCheckins.map((ev) => (
+                      <li key={ev._id} className="flex justify-between">
+                        <span className="font-semibold text-[#111111]">
+                          {ev.eventId?.name || 'Event Check-In'}
+                        </span>
+                        <span className="text-[#5F5F59]">{ev.rewardSummary}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
           </div>
         </div>
       </div>

@@ -19,3 +19,6 @@ export * from './Payment.js';
 export * from './QRToken.js';
 export * from './AuditLog.js';
 export * from './DesignRequest.js';
+export * from './Event.js';
+export * from './EventCheckin.js';
+export * from './Notification.js';

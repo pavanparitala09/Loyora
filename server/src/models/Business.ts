@@ -23,6 +23,20 @@ export interface IBusiness extends Document {
     endHour: number;
     maxMessagesPerWeek: number;
   };
+  referralConfig?: {
+    enabled: boolean;
+    referrerRewardText: string;
+    referredRewardText: string;
+    minVisitsToQualify: number;
+    maxReferralsPerCustomer: number | null;
+    expirationDays: number | null;
+  };
+  notificationPrefs?: {
+    ownerEmailAlerts: boolean;
+    ownerInAppAlerts: boolean;
+    customerEmailAlerts: boolean;
+    postVisitFeedbackPrompt: boolean;
+  };
   onboardingCompleted: boolean;
   isActive: boolean;
   createdAt: Date;
@@ -64,6 +78,20 @@ const businessSchema = new Schema<IBusiness>(
       startHour: { type: Number, default: 21 },
       endHour: { type: Number, default: 8 },
       maxMessagesPerWeek: { type: Number, default: 2 },
+    },
+    referralConfig: {
+      enabled: { type: Boolean, default: true },
+      referrerRewardText: { type: String, default: '1 Bonus Stamp' },
+      referredRewardText: { type: String, default: '1 Welcome Stamp' },
+      minVisitsToQualify: { type: Number, default: 1 },
+      maxReferralsPerCustomer: { type: Number, default: 25 },
+      expirationDays: { type: Number, default: 90 },
+    },
+    notificationPrefs: {
+      ownerEmailAlerts: { type: Boolean, default: true },
+      ownerInAppAlerts: { type: Boolean, default: true },
+      customerEmailAlerts: { type: Boolean, default: true },
+      postVisitFeedbackPrompt: { type: Boolean, default: true },
     },
     onboardingCompleted: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },

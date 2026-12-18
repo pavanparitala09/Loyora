@@ -9,9 +9,10 @@ export interface IStampTransaction extends Document {
   cardId: Types.ObjectId;
   staffId?: Types.ObjectId;
   visitId?: Types.ObjectId;
+  eventId?: Types.ObjectId;
   delta: number;
   balanceAfter: number;
-  type: 'earn' | 'redeem_reset' | 'bonus_halfway' | 'bonus_referral' | 'adjustment';
+  type: 'earn' | 'redeem_reset' | 'bonus_halfway' | 'bonus_referral' | 'event_bonus' | 'adjustment';
   note?: string;
   createdAt: Date;
 }
@@ -25,11 +26,12 @@ const stampTransactionSchema = new Schema<IStampTransaction>(
     cardId: { type: Schema.Types.ObjectId, ref: 'LoyaltyCard', required: true, index: true },
     staffId: { type: Schema.Types.ObjectId, ref: 'Staff', index: true },
     visitId: { type: Schema.Types.ObjectId, ref: 'Visit' },
+    eventId: { type: Schema.Types.ObjectId, ref: 'Event' },
     delta: { type: Number, required: true },
     balanceAfter: { type: Number, required: true },
     type: {
       type: String,
-      enum: ['earn', 'redeem_reset', 'bonus_halfway', 'bonus_referral', 'adjustment'],
+      enum: ['earn', 'redeem_reset', 'bonus_halfway', 'bonus_referral', 'event_bonus', 'adjustment'],
       default: 'earn',
     },
     note: { type: String },

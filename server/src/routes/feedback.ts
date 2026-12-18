@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Business, Feedback, LoyaltyCard } from '../models/index.js';
-import { requireAuth, requireTenantAccess } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { NotFoundError } from '../utils/errors.js';
 
@@ -13,6 +13,7 @@ feedbackRouter.post(
   validateBody(
     z.object({
       rating: z.number().int().min(1).max(5),
+      category: z.string().trim().max(60).optional(),
       comment: z.string().trim().max(1000).optional(),
     }),
   ),
@@ -27,9 +28,11 @@ feedbackRouter.post(
 
       const feedback = await Feedback.create({
         businessId: card.businessId,
+        locationId: card.locationId,
         customerId: card.customerId,
         cardId: card._id,
         rating: req.body.rating,
+        category: req.body.category ?? 'general',
         comment: req.body.comment,
         routedToGoogleReview: shouldRouteToGoogle,
       });
@@ -77,3 +80,29 @@ feedbackRouter.patch('/:id/resolve', async (req, res, next) => {
     next(err);
   }
 });
+
+feedbackRouter.post(
+  '/:id/reply',
+  requireRole('owner', 'manager'),
+  validateBody(z.object({ ownerResponse: z.string().trim().min(1).max(1000) })),
+  async (req, res, next) => {
+    try {
+      const item = await Feedback.findOneAndUpdate(
+        { _id: req.params.id, businessId: req.business!._id },
+        {
+          $set: {
+            ownerResponse: req.body.ownerResponse,
+            respondedAt: new Date(),
+            respondedByUserId: req.user!._id,
+            resolved: true,
+          },
+        },
+        { new: true },
+      ).populate('customerId', 'firstName email');
+      if (!item) throw new NotFoundError('Feedback not found');
+      res.json({ success: true, data: item });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

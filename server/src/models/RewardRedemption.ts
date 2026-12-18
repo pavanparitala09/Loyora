@@ -11,6 +11,8 @@ export interface IRewardRedemption extends Document {
   staffId?: Types.ObjectId;
   rewardTitle: string;
   redemptionCode: string;
+  qrToken?: string;
+  expiresAt?: Date | null;
   pointsSpent: number;
   stampsSpent: number;
   status: 'issued' | 'redeemed' | 'cancelled';
@@ -29,6 +31,8 @@ const rewardRedemptionSchema = new Schema<IRewardRedemption>(
     staffId: { type: Schema.Types.ObjectId, ref: 'Staff' },
     rewardTitle: { type: String, required: true },
     redemptionCode: { type: String, required: true, unique: true },
+    qrToken: { type: String, unique: true, sparse: true },
+    expiresAt: { type: Date, default: null },
     pointsSpent: { type: Number, default: 0 },
     stampsSpent: { type: Number, default: 0 },
     status: {

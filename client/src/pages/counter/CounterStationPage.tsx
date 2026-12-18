@@ -99,7 +99,10 @@ export function CounterStationPage() {
       setStatusBanner(null);
       try {
         const amountCents = Math.round((Number(spendDollars) || 0) * 100);
-        await apiRequest('/visits', {
+        const res = await apiRequest<{
+          card?: { currentStamps?: number; pointsBalance?: number; cardType?: string };
+          halfwayBonusAwarded?: boolean;
+        }>('/visits', {
           method: 'POST',
           body: JSON.stringify({
             scannedCode: rawCode.trim(),
@@ -107,7 +110,14 @@ export function CounterStationPage() {
           }),
         });
         setScanToken('');
-        setStatusBanner({ ok: true, text: 'Customer QR scanned — 1 stamp added!' });
+        const stampsInfo =
+          res.card?.cardType === 'stamp' && typeof res.card.currentStamps === 'number'
+            ? ` (Now at ${res.card.currentStamps} stamps)`
+            : '';
+        setStatusBanner({
+          ok: true,
+          text: `Customer QR scanned — 1 stamp added${stampsInfo}!`,
+        });
         await loadCustomers(search);
       } catch (err) {
         setStatusBanner({
@@ -211,8 +221,8 @@ export function CounterStationPage() {
         )}
 
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: Rotating 20s Counter Check-In QR */}
-          <Card className="flex flex-col items-center justify-between p-6 text-center lg:col-span-5">
+          {/* Left on desktop, second on mobile: Rotating 20s Counter Check-In QR */}
+          <Card className="order-2 flex flex-col items-center justify-between p-5 text-center sm:p-6 lg:order-1 lg:col-span-5">
             <div className="space-y-2">
               <Badge variant="secondary">Rotating Counter QR ({secondsLeft}s)</Badge>
               <h2 className="font-display text-xl font-bold">Customer Self Check-In Code</h2>
@@ -258,21 +268,30 @@ export function CounterStationPage() {
             </div>
           </Card>
 
-          {/* Right: Way 1 (Camera/Scanner QR) + Way 2 (Customer Lookup & Direct Stamp) */}
-          <div className="space-y-6 lg:col-span-7">
-            <Card className="space-y-5 p-6">
+          {/* Right on desktop, FIRST on mobile: Way 1 (Camera/Scanner QR) + Way 2 (Customer Lookup & Direct Stamp) */}
+          <div className="order-1 space-y-6 lg:order-2 lg:col-span-7">
+            <Card className="space-y-4 p-4 sm:space-y-5 sm:p-6">
               <div>
                 <Badge variant="primary">Method 1: Scan Customer QR</Badge>
-                <h2 className="mt-2 font-display text-xl font-bold">
+                <h2 className="mt-2 font-display text-lg font-bold sm:text-xl">
                   Scan Registered Customer’s Unique QR Code
                 </h2>
               </div>
 
-              <QrCameraScanner
-                onScanSuccess={(decoded) => {
-                  void submitScannedValue(decoded);
-                }}
-              />
+              <QrCameraScanner onScanSuccess={submitScannedValue} autoStart />
+
+              {statusBanner && (
+                <div
+                  className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium sm:text-sm ${
+                    statusBanner.ok
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : 'border-rose-300 bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{statusBanner.text}</span>
+                </div>
+              )}
 
               <form
                 onSubmit={processScanToken}

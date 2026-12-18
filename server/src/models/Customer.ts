@@ -3,6 +3,7 @@ import mongoose, { Schema, type Document, type Types } from 'mongoose';
 export interface ICustomer extends Document {
   _id: Types.ObjectId;
   businessId: Types.ObjectId;
+  locationId?: Types.ObjectId;
   firstName: string;
   email?: string;
   whatsapp?: string;
@@ -18,7 +19,8 @@ export interface ICustomer extends Document {
   segment: 'new' | 'regular' | 'at_risk' | 'lapsed';
   recoveredFromWinBack: boolean;
   recoveredRevenueCents: number;
-  status: 'active' | 'deletion_requested' | 'deleted';
+  internalNotes?: string;
+  status: 'active' | 'suspended' | 'deletion_requested' | 'deleted';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +28,7 @@ export interface ICustomer extends Document {
 const customerSchema = new Schema<ICustomer>(
   {
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true, index: true },
+    locationId: { type: Schema.Types.ObjectId, ref: 'Location' },
     firstName: { type: String, required: true, trim: true },
     email: { type: String, lowercase: true, trim: true },
     whatsapp: { type: String, trim: true },
@@ -45,9 +48,10 @@ const customerSchema = new Schema<ICustomer>(
     },
     recoveredFromWinBack: { type: Boolean, default: false },
     recoveredRevenueCents: { type: Number, default: 0 },
+    internalNotes: { type: String, default: '' },
     status: {
       type: String,
-      enum: ['active', 'deletion_requested', 'deleted'],
+      enum: ['active', 'suspended', 'deletion_requested', 'deleted'],
       default: 'active',
     },
   },

@@ -14,7 +14,7 @@ interface StaffMember {
   _id: string;
   name: string;
   email: string;
-  role: 'owner' | 'manager' | 'staff';
+  role: 'owner' | 'manager' | 'staff' | 'viewer';
   status: 'invited' | 'active' | 'revoked';
   stampsIssuedCount: number;
 }
@@ -37,7 +37,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'manager' | 'staff'>('staff');
+  const [role, setRole] = useState<'manager' | 'staff' | 'viewer'>('staff');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -178,10 +178,11 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
           <Select
             label="Role"
             value={role}
-            onChange={(e) => setRole(e.target.value as 'manager' | 'staff')}
+            onChange={(e) => setRole(e.target.value as 'manager' | 'staff' | 'viewer')}
             options={[
-              { value: 'staff', label: 'Staff Member (Counter & Scans)' },
-              { value: 'manager', label: 'Manager (Full Operations)' },
+              { value: 'staff', label: 'Staff Member (Scanner & Counter)' },
+              { value: 'manager', label: 'Manager (Operations & Events)' },
+              { value: 'viewer', label: 'Viewer (Read-Only Reports)' },
             ]}
           />
           {error && <p className="text-xs text-rose-600">{error}</p>}
