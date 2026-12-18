@@ -1,37 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
-import {
-  LayoutDashboard,
-  Users,
-  CreditCard,
-  Palette,
-  QrCode,
-  Megaphone,
-  BarChart3,
-  MapPin,
-  UserCog,
-  Receipt,
-  Menu,
-  X,
-  LogOut,
-  MonitorSmartphone,
-} from 'lucide-react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { LogOut, QrCode, ScanLine, Store } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { CloverLogo } from '@/components/marketing/CloverLogo';
-
-const DASHBOARD_LINKS = [
-  { to: '/dashboard', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/dashboard/designer', label: 'Card Designer', icon: Palette },
-  { to: '/dashboard/programs', label: 'Loyalty Programs', icon: CreditCard },
-  { to: '/dashboard/customers', label: 'Customers', icon: Users },
-  { to: '/dashboard/counter-kit', label: 'Counter Kit', icon: QrCode },
-  { to: '/counter', label: 'Counter Station', icon: MonitorSmartphone },
-  { to: '/dashboard/campaigns', label: 'Campaigns & Retention', icon: Megaphone },
-  { to: '/dashboard/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/dashboard/locations', label: 'Locations', icon: MapPin },
-  { to: '/dashboard/staff', label: 'Staff & Roles', icon: UserCog },
-  { to: '/dashboard/billing', label: 'Plan & Billing', icon: Receipt },
-];
 
 export interface DashboardLayoutProps {
   children: ReactNode;
@@ -41,6 +12,9 @@ export interface DashboardLayoutProps {
   onLogout?: () => void;
 }
 
+const CARD_PATHS = ['/dashboard/card', '/dashboard/designer', '/dashboard/programs', '/dashboard/counter-kit'];
+const SHOP_PATHS = ['/dashboard/shop', '/dashboard/locations', '/dashboard/staff', '/dashboard/billing', '/dashboard/analytics'];
+
 export function DashboardLayout({
   children,
   businessName = 'My Loyalty Shop',
@@ -48,108 +22,226 @@ export function DashboardLayout({
   userRole,
   onLogout,
 }: DashboardLayoutProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { pathname } = useLocation();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
-  const navContent = (
-    <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
-        <Link to="/" className="flex items-center gap-2.5 px-2">
-          <CloverLogo leafColor="#111111" accentColor="#B8F000" />
-          <div>
-            <p className="font-sans text-sm font-bold lowercase text-[#111111]">fourth visit</p>
-            <p className="max-w-[145px] truncate text-xs text-[#5F5F59]">{businessName}</p>
+  const isTodayActive = pathname === '/dashboard';
+  const isCustomersActive = pathname.startsWith('/dashboard/customers');
+  const isCardActive = CARD_PATHS.some((p) => pathname.startsWith(p));
+  const isMessagesActive = pathname.startsWith('/dashboard/campaigns');
+  const isShopActive = SHOP_PATHS.some((p) => pathname.startsWith(p));
+
+  const navItems = [
+    { to: '/dashboard', label: 'Today', active: isTodayActive },
+    { to: '/dashboard/customers', label: 'Customers', active: isCustomersActive },
+    { to: '/dashboard/card', label: 'Card', active: isCardActive },
+    { to: '/dashboard/campaigns', label: 'Messages', active: isMessagesActive },
+    { to: '/dashboard/shop', label: 'Shop', active: isShopActive },
+  ];
+
+  return (
+    <div
+      className="flex min-h-dvh flex-col bg-[#F4F3EE] text-[#111111]"
+      style={{ fontFamily: "'Bricolage Grotesque', 'Inter', system-ui, sans-serif" }}
+    >
+      {/* Mobile Top Header */}
+      <header className="sticky top-0 z-30 shrink-0 bg-[#F4F3EE]/92 backdrop-blur-md lg:hidden">
+        <div className="flex h-14 items-center justify-between gap-3 px-4">
+          <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
+            <CloverLogo leafColor="#111111" accentColor="#B8F000" className="h-6 w-6" />
+            <span className="truncate text-[16px] font-bold tracking-tight">{businessName}</span>
+          </Link>
+          <div className="flex items-center gap-1">
+            <Link
+              to="/dashboard/shop"
+              aria-label="Shop settings"
+              className={cn(
+                'grid size-10 place-items-center rounded-xl transition-colors',
+                isShopActive ? 'bg-[#B8F000] text-[#111111]' : 'text-[#5F5F59] hover:bg-white',
+              )}
+            >
+              <Store className="h-5 w-5" />
+            </Link>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="Sign out"
+                className="grid size-10 place-items-center rounded-xl text-[#5F5F59] transition-colors hover:bg-white hover:text-rose-600"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            )}
           </div>
-        </Link>
+        </div>
+      </header>
 
-        <nav className="space-y-1">
-          {DASHBOARD_LINKS.map((item) => {
-            const Icon = item.icon;
-            return (
+      {/* Desktop Top Header */}
+      <header className="sticky top-0 z-30 hidden shrink-0 bg-[#F4F3EE]/92 backdrop-blur-md lg:block">
+        <div className="mx-auto grid h-[80px] max-w-[1360px] grid-cols-[1fr_auto_1fr] items-center gap-8 px-8">
+          <Link to="/dashboard" className="flex min-w-0 items-center gap-2.5">
+            <CloverLogo leafColor="#111111" accentColor="#B8F000" className="h-[26px] w-[26px]" />
+            <span className="truncate text-[17px] font-extrabold tracking-tight text-[#111111]">
+              {businessName}
+            </span>
+          </Link>
+
+          <nav aria-label="Main" className="flex items-center gap-8">
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.end}
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors',
-                    isActive
-                      ? 'bg-[#B8F000] text-[#111111]'
-                      : 'text-[#5F5F59] hover:bg-white hover:text-[#111111]',
-                  )
-                }
+                className={cn(
+                  'relative inline-flex h-11 items-center text-[16px] transition-colors',
+                  item.active
+                    ? 'font-extrabold text-[#111111]'
+                    : 'font-medium text-[#111111]/60 hover:text-[#111111]',
+                )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                {item.label}
+                {item.active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-1 h-[3px] rounded-full bg-[#111111]"
+                  />
+                )}
               </NavLink>
-            );
-          })}
-        </nav>
-      </div>
+            ))}
+          </nav>
 
-      <div className="space-y-3 border-t border-[#E3E3DD] pt-4">
-        {userEmail && (
-          <div className="px-2">
-            <p className="truncate text-xs font-semibold text-[#111111]">{userEmail}</p>
-            {userRole && (
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#5F5F59]">
-                {userRole}
-              </p>
-            )}
-          </div>
-        )}
-        {onLogout && (
-          <button
-            type="button"
-            onClick={onLogout}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[#5F5F59] transition-colors hover:bg-rose-50 hover:text-rose-700"
-          >
-            <LogOut className="h-4 w-4" />
-            Sign Out
-          </button>
-        )}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="mk-root flex min-h-screen bg-white text-[#111111]">
-      <aside className="hidden w-64 shrink-0 border-r border-[#E3E3DD] bg-[#F1F1ED] lg:block">
-        {navContent}
-      </aside>
-
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative z-10 w-64 border-r border-[#E3E3DD] bg-[#F1F1ED]">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Close sidebar"
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-[#5F5F59] hover:bg-white"
+          <div className="relative flex items-center justify-end gap-2.5">
+            <Link
+              to="/counter"
+              className="inline-flex h-11 items-center gap-2 rounded-[14px] bg-[#B8F000] px-5 text-[15px] font-bold text-[#111111] shadow-xs transition hover:bg-[#C6FB2A] active:scale-[0.98]"
             >
-              <X className="h-4 w-4" />
-            </button>
-            {navContent}
-          </aside>
-        </div>
-      )}
+              <QrCode className="h-4 w-4" />
+              Stamp a card
+            </Link>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-[#E3E3DD] bg-white px-4 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open sidebar"
-            className="rounded-lg p-2 text-[#111111] hover:bg-[#F1F1ED]"
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((o) => !o)}
+                aria-label="Account menu"
+                className="flex h-11 items-center gap-2 rounded-[14px] border border-[#E3E3DD] bg-white px-3 text-xs font-semibold text-[#111111] transition hover:border-[#111111]/30"
+              >
+                <span className="grid size-6 place-items-center rounded-full bg-[#111111] text-[11px] font-bold text-white uppercase">
+                  {(userEmail?.[0] ?? businessName?.[0] ?? 'S').toUpperCase()}
+                </span>
+                <span className="hidden xl:inline max-w-[110px] truncate">{userRole ?? 'Owner'}</span>
+              </button>
+
+              {accountMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setAccountMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 z-50 mt-2 w-60 rounded-2xl border border-[#E3E3DD] bg-white p-3 shadow-xl">
+                    {userEmail && (
+                      <div className="border-b border-[#E3E3DD] px-2 pb-2.5">
+                        <p className="truncate text-xs font-bold text-[#111111]">{userEmail}</p>
+                        {userRole && (
+                          <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#5F5F59]">
+                            {userRole}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <div className="mt-2 space-y-1">
+                      <Link
+                        to="/dashboard/shop"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-[#111111] hover:bg-[#F4F3EE]"
+                      >
+                        <Store className="h-3.5 w-3.5" />
+                        Shop & Billing Settings
+                      </Link>
+                      {onLogout && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            onLogout();
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          Sign Out
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-3 pb-24 pt-2 sm:px-6 lg:px-8 lg:pb-10 lg:pt-3">
+        {children}
+      </main>
+
+      {/* Mobile Sticky Bottom Navigation with Centered Lime Stamp Scanner CTA */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E3E3DD] bg-[#F4F3EE]/95 backdrop-blur-md lg:hidden"
+      >
+        <div className="mx-auto flex h-[72px] max-w-[540px] items-center px-2">
+          <div className="flex min-w-0 flex-1">
+            <Link
+              to="/dashboard"
+              className={cn(
+                'grid h-12 flex-1 place-items-center text-[13px]',
+                isTodayActive ? 'font-extrabold text-[#111111]' : 'font-medium text-[#111111]/60',
+              )}
+            >
+              Today
+            </Link>
+            <Link
+              to="/dashboard/customers"
+              className={cn(
+                'grid h-12 flex-1 place-items-center text-[13px]',
+                isCustomersActive ? 'font-extrabold text-[#111111]' : 'font-medium text-[#111111]/60',
+              )}
+            >
+              Customers
+            </Link>
+          </div>
+
+          <Link
+            to="/counter"
+            aria-label="Scan a card to stamp it"
+            className="mx-1 -mt-3 grid h-[60px] w-[66px] shrink-0 content-center justify-items-center gap-0.5 rounded-[20px] bg-[#B8F000] text-[#111111] shadow-[0_8px_20px_-6px_rgba(127,168,0,0.6)] transition active:scale-95"
           >
-            <Menu className="h-5 w-5" />
-          </button>
-          <span className="font-sans text-sm font-bold">{businessName}</span>
-          <div className="w-9" />
-        </header>
-        <main className="flex-1 bg-white p-4 sm:p-6 lg:p-8">{children}</main>
-      </div>
+            <ScanLine className="h-6 w-6 stroke-[2.2]" />
+            <span className="text-[12px] font-extrabold leading-none">Stamp</span>
+          </Link>
+
+          <div className="flex min-w-0 flex-1">
+            <Link
+              to="/dashboard/campaigns"
+              className={cn(
+                'grid h-12 flex-1 place-items-center text-[13px]',
+                isMessagesActive ? 'font-extrabold text-[#111111]' : 'font-medium text-[#111111]/60',
+              )}
+            >
+              Messages
+            </Link>
+            <Link
+              to="/dashboard/card"
+              className={cn(
+                'grid h-12 flex-1 place-items-center text-[13px]',
+                isCardActive ? 'font-extrabold text-[#111111]' : 'font-medium text-[#111111]/60',
+              )}
+            >
+              Card
+            </Link>
+          </div>
+        </div>
+      </nav>
     </div>
   );
 }

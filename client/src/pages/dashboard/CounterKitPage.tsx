@@ -20,8 +20,18 @@ interface ProgramSummary {
   stampConfig?: { rewardName: string };
 }
 
-export function CounterKitPage() {
+function isLightHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+}
+
+export function CounterKitPage({ embedded = false }: { embedded?: boolean }) {
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const { data: joinQr } = useQuery({
     queryKey: ['join-qr'],
@@ -35,9 +45,13 @@ export function CounterKitPage() {
 
   const activeProgram = programs?.[0];
   const shopName = activeProgram?.appearance.shopName ?? 'Your Shop';
-  const primaryColor = activeProgram?.appearance.primaryColor ?? '#1E1B4B';
-  const secondaryColor = activeProgram?.appearance.secondaryColor ?? '#111111';
+  const primaryColor = activeProgram?.appearance.primaryColor ?? '#111318';
+  const secondaryColor = activeProgram?.appearance.secondaryColor ?? '#B8F000';
   const rewardText = activeProgram?.stampConfig?.rewardName ?? 'Earn rewards on every visit';
+  const lightBg = isLightHex(primaryColor);
+  const fgPrimary = lightBg ? '#111111' : '#FFFFFF';
+  const fgMuted = lightBg ? '#5F5F59' : '#CBD5E1';
+  const subtitleColor = isLightHex(secondaryColor) && lightBg ? '#2F7D4A' : secondaryColor;
 
   async function renderKitCanvas(format: KitFormat): Promise<HTMLCanvasElement> {
     const canvas = document.createElement('canvas');
@@ -45,7 +59,9 @@ export function CounterKitPage() {
     canvas.width = isStory ? 1080 : 1200;
     canvas.height = isStory ? 1920 : 1600;
 
-    const ctx = canvas.getContext('2d')!;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable');
+
     ctx.fillStyle = primaryColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -54,13 +70,13 @@ export function CounterKitPage() {
     ctx.fillRect(0, 0, canvas.width, 28);
 
     // Shop title
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = fgPrimary;
     ctx.font = 'bold 64px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(shopName, canvas.width / 2, isStory ? 260 : 210);
 
     // Format subtitle
-    ctx.fillStyle = secondaryColor;
+    ctx.fillStyle = subtitleColor;
     ctx.font = 'bold 34px sans-serif';
     const subtitle =
       format === 'table_tent'
@@ -85,12 +101,12 @@ export function CounterKitPage() {
       ctx.drawImage(qrCanvas, boxX + 30, boxY + 30, 500, 500);
     }
 
-    // Reward footer
-    ctx.fillStyle = '#111111';
+    // Reward footer with proper contrast against primaryColor
+    ctx.fillStyle = fgPrimary;
     ctx.font = 'bold 42px sans-serif';
     ctx.fillText(rewardText, canvas.width / 2, boxY + boxSize + 120);
 
-    ctx.fillStyle = '#CBD5E1';
+    ctx.fillStyle = fgMuted;
     ctx.font = '28px sans-serif';
     ctx.fillText(
       '1. Scan QR  ·  2. Enter First Name  ·  3. Save to Phone Wallet',
@@ -103,6 +119,7 @@ export function CounterKitPage() {
 
   async function downloadAsset(format: KitFormat, ext: 'png' | 'pdf') {
     setDownloading(`${format}-${ext}`);
+    setDownloadError(null);
     try {
       const canvas = await renderKitCanvas(format);
       const dataUrl = canvas.toDataURL('image/png');
@@ -122,6 +139,8 @@ export function CounterKitPage() {
         pdf.addImage(dataUrl, 'PNG', 0, 0, canvas.width, canvas.height);
         pdf.save(filename);
       }
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'Unable to generate poster');
     } finally {
       setDownloading(null);
     }
@@ -152,22 +171,30 @@ export function CounterKitPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold">Counter Kit Generator</h1>
-          <p className="text-sm text-[#5F5F59]">
-            Export branded printable counter assets in PNG or PDF format.
-          </p>
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold">Counter Kit</h1>
+            <p className="text-sm text-[#5F5F59]">
+              Print branded posters and table tents for customers to scan and join.
+            </p>
+          </div>
+          <Link to="/counter">
+            <Button variant="primary" size="sm">
+              <MonitorSmartphone className="h-4 w-4" />
+              Stamp a card
+            </Button>
+          </Link>
         </div>
-        <Link to="/counter">
-          <Button variant="primary" size="sm">
-            <MonitorSmartphone className="h-4 w-4" />
-            Launch Counter Station
-          </Button>
-        </Link>
-      </div>
+      )}
 
-      <div className="grid gap-6 md:grid-cols-2">
+      {downloadError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+          {downloadError}
+        </div>
+      )}
+
+      <div className="grid gap-5 md:grid-cols-2">
         {assets.map((asset) => (
           <Card key={asset.id} className="flex flex-col justify-between p-6">
             <div>
@@ -175,22 +202,24 @@ export function CounterKitPage() {
                 <h2 className="font-display text-lg font-bold">{asset.title}</h2>
                 <Badge variant="secondary">Branded</Badge>
               </div>
-              <p className="mt-2 text-sm text-[#5F5F59]">{asset.desc}</p>
+              <p className="mt-1.5 text-sm text-[#5F5F59]">{asset.desc}</p>
 
               <div
-                className="mt-4 flex items-center gap-4 rounded-2xl p-4"
-                style={{ backgroundColor: primaryColor }}
+                className="mt-4 flex items-center gap-4 rounded-2xl border border-black/10 p-4"
+                style={{ backgroundColor: primaryColor, color: fgPrimary }}
               >
-                {joinQr?.qrDataUrl && (
+                {joinQr?.qrDataUrl ? (
                   <img
                     src={joinQr.qrDataUrl}
                     alt={asset.title}
-                    className="h-20 w-20 rounded-xl bg-white p-1.5"
+                    className="h-20 w-20 shrink-0 rounded-xl bg-white p-1.5"
                   />
+                ) : (
+                  <div className="h-20 w-20 shrink-0 rounded-xl bg-white/80" />
                 )}
-                <div className="min-w-0 text-white">
+                <div className="min-w-0">
                   <p className="truncate font-bold">{shopName}</p>
-                  <p className="truncate text-xs opacity-85">{rewardText}</p>
+                  <p className="truncate text-xs opacity-80">{rewardText}</p>
                 </div>
               </div>
             </div>

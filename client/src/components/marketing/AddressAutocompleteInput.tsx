@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, Loader2 } from 'lucide-react';
+import { buildApiUrl } from '@/lib/api';
 
 export interface SelectedAddress {
   formattedAddress: string;
@@ -131,7 +132,7 @@ export function AddressAutocompleteInput({
         }
 
         // Built-in backend proxy -> OpenStreetMap Nominatim live address references
-        const resp = await fetch(`/api/locations/autocomplete?q=${encodeURIComponent(q)}`);
+        const resp = await fetch(buildApiUrl(`/api/locations/autocomplete?q=${encodeURIComponent(q)}`));
         const json = (await resp.json().catch(() => null)) as {
           data?: Array<{ displayName: string; mainText: string; secondaryText: string; lat: number; lng: number }>;
         } | null;

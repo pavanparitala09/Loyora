@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import type { BusinessCategory, CardType } from '@fourthvisit/shared';
@@ -20,19 +20,114 @@ interface ShopKindOption {
   label: string;
   category: BusinessCategory;
   photo: string;
+  swatchIndex: number;
+  reward: string;
+  totalStamps: number;
+  filledStamps: number;
+  stampIcon: 'heart' | 'star' | 'coffee' | 'scissors' | 'sparkles' | 'check';
 }
 
 const SHOP_KINDS: ShopKindOption[] = [
-  { label: 'Pet groomer', category: 'pet_grooming', photo: '/assets/counter/tap-stand.jpg' },
-  { label: 'Florist', category: 'florist', photo: '/assets/counter/counter-station.jpg' },
-  { label: 'Something else', category: 'custom', photo: '/assets/counter/counter-poster.jpg' },
-  { label: 'Barber', category: 'barber', photo: '/assets/categories/barber.jpg' },
-  { label: 'Hair salon', category: 'custom', photo: '/assets/counter/tap-stand.jpg' },
-  { label: 'Nails', category: 'nails', photo: '/assets/counter/counter-station.jpg' },
-  { label: 'Beauty or lashes', category: 'lashes', photo: '/assets/counter/counter-station.jpg' },
-  { label: 'Café', category: 'cafe', photo: '/assets/categories/cafe.jpg' },
-  { label: 'Bakery', category: 'bakery', photo: '/assets/counter/counter-poster.jpg' },
-  { label: 'Gym', category: 'gym', photo: '/assets/categories/gym.jpg' },
+  {
+    label: 'Pet groomer',
+    category: 'pet_grooming',
+    photo: '/assets/counter/tap-stand.jpg',
+    swatchIndex: 7,
+    reward: 'A free wash & trim',
+    totalStamps: 6,
+    filledStamps: 3,
+    stampIcon: 'heart',
+  },
+  {
+    label: 'Florist',
+    category: 'florist',
+    photo: '/assets/counter/counter-station.jpg',
+    swatchIndex: 8,
+    reward: 'A free mini bouquet',
+    totalStamps: 6,
+    filledStamps: 3,
+    stampIcon: 'sparkles',
+  },
+  {
+    label: 'Something else',
+    category: 'custom',
+    photo: '/assets/counter/counter-poster.jpg',
+    swatchIndex: 0,
+    reward: '20% off a visit',
+    totalStamps: 8,
+    filledStamps: 3,
+    stampIcon: 'star',
+  },
+  {
+    label: 'Barber',
+    category: 'barber',
+    photo: '/assets/categories/barber.jpg',
+    swatchIndex: 0,
+    reward: 'A free haircut',
+    totalStamps: 8,
+    filledStamps: 3,
+    stampIcon: 'scissors',
+  },
+  {
+    label: 'Hair salon',
+    category: 'custom',
+    photo: '/assets/counter/tap-stand.jpg',
+    swatchIndex: 5,
+    reward: 'A free blow-dry',
+    totalStamps: 6,
+    filledStamps: 3,
+    stampIcon: 'scissors',
+  },
+  {
+    label: 'Nails',
+    category: 'nails',
+    photo: '/assets/counter/counter-station.jpg',
+    swatchIndex: 6,
+    reward: 'A free gel soak-off',
+    totalStamps: 6,
+    filledStamps: 3,
+    stampIcon: 'sparkles',
+  },
+  {
+    label: 'Beauty or lashes',
+    category: 'lashes',
+    photo: '/assets/counter/counter-station.jpg',
+    swatchIndex: 2,
+    reward: 'A free lash fill',
+    totalStamps: 6,
+    filledStamps: 3,
+    stampIcon: 'heart',
+  },
+  {
+    label: 'Café',
+    category: 'cafe',
+    photo: '/assets/categories/cafe.jpg',
+    swatchIndex: 3,
+    reward: 'A free coffee',
+    totalStamps: 8,
+    filledStamps: 3,
+    stampIcon: 'coffee',
+  },
+  {
+    label: 'Bakery',
+    category: 'bakery',
+    photo: '/assets/counter/counter-poster.jpg',
+    swatchIndex: 4,
+    reward: 'A free pastry',
+    totalStamps: 8,
+    filledStamps: 3,
+    stampIcon: 'star',
+  },
+  {
+    label: 'Gym',
+    category: 'gym',
+    photo: '/assets/categories/gym.jpg',
+    swatchIndex: 1,
+    reward: '1 free PT session',
+    totalStamps: 8,
+    filledStamps: 3,
+    stampIcon: 'star',
+  },
 ];
 
 const GOAL_OPTIONS = [
@@ -57,7 +152,7 @@ const VALIDITY_OPTIONS = ['7 days', '14 days', '30 days', '60 days', 'No end dat
 const COLOR_SWATCHES = [
   { name: 'Black', bg: '#111318', text: '#F8FAFC', accent: '#B8F000' },
   { name: 'Navy', bg: '#14213D', text: '#F8FAFC', accent: '#F5B841' },
-  { name: 'Plum', bg: '#3B1554', text: '#F8FAFC', accent: '#E879F9' },
+  { name: 'Plum', bg: '#3B1554', text: '#F8FAFC', accent: '#F4A9CB' },
   { name: 'Forest', bg: '#063B27', text: '#F8FAFC', accent: '#A3E635' },
   { name: 'Brick', bg: '#5B1218', text: '#F8FAFC', accent: '#FBBF24' },
   { name: 'Sand', bg: '#F2D59B', text: '#111111', accent: '#9A4B16' },
@@ -84,14 +179,17 @@ export function SignupWizardPage() {
 
   const [step, setStep] = useState(1);
   const [cardIndex, setCardIndex] = useState(0);
-  const [shopKindIdx, setShopKindIdx] = useState(3); // Barber default as in reference
-  const [shopName, setShopName] = useState('Northside Coffee');
+  const [shopKindIdx, setShopKindIdx] = useState(3); // Barber default
+  const [shopName, setShopName] = useState('');
   const [pinCode, setPinCode] = useState('');
   const [goal, setGoal] = useState(GOAL_OPTIONS[0]);
-  const [offer, setOffer] = useState(OFFER_PRESETS[0]);
+  const [offer, setOffer] = useState(SHOP_KINDS[3].reward);
   const [validity, setValidity] = useState(VALIDITY_OPTIONS[2]);
-  const [swatch, setSwatch] = useState(COLOR_SWATCHES[0]);
+  const [swatch, setSwatch] = useState(COLOR_SWATCHES[SHOP_KINDS[3].swatchIndex]);
+  const [hasCustomColor, setHasCustomColor] = useState(false);
+  const [hasCustomOffer, setHasCustomOffer] = useState(false);
   const [logoPreview, setLogoPreview] = useState<string>('');
+  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [address, setAddress] = useState('');
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | undefined>();
   const [nearbyMessage, setNearbyMessage] = useState(NEARBY_MESSAGES[0]);
@@ -102,6 +200,14 @@ export function SignupWizardPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const dragRef = useRef<{
+    active: boolean;
+    startY: number;
+    accY: number;
+    moved: boolean;
+  }>({ active: false, startY: 0, accY: 0, moved: false });
+  const wheelAccRef = useRef(0);
 
   useEffect(() => {
     const rawDesign = params.get('design');
@@ -132,14 +238,87 @@ export function SignupWizardPage() {
     accentColor: swatch.accent,
     logoText: (shopName || 'YB').slice(0, 2).toUpperCase(),
     logoUrl: logoPreview || undefined,
-    footerLeftValue: offer || activeRefCard.footerLeftValue,
+    footerLeftValue: offer || shopKind.reward || activeRefCard.footerLeftValue,
+    totalStamps: shopKind.totalStamps,
+    filledStamps: shopKind.filledStamps,
+    stampIcon: shopKind.stampIcon,
+    topRightValue:
+      activeRefCard.slug === 'stamp'
+        ? `${shopKind.filledStamps}/${shopKind.totalStamps}`
+        : activeRefCard.topRightValue,
+    footerMidValue:
+      activeRefCard.slug === 'stamp'
+        ? `${shopKind.totalStamps - shopKind.filledStamps} to go`
+        : activeRefCard.footerMidValue,
   };
+
+  function applyShopKind(nextIdx: number) {
+    const normalized = (nextIdx + SHOP_KINDS.length) % SHOP_KINDS.length;
+    const nextKind = SHOP_KINDS[normalized];
+    setShopKindIdx(normalized);
+    if (!hasCustomColor && activeRefCard.slug !== 'challenge') {
+      setSwatch(COLOR_SWATCHES[nextKind.swatchIndex]);
+    }
+    if (!hasCustomOffer) {
+      setOffer(nextKind.reward);
+    }
+  }
 
   function getOffset(idx: number) {
     let diff = idx - cardIndex;
     if (diff > total / 2) diff -= total;
     if (diff < -total / 2) diff += total;
     return diff;
+  }
+
+  const DRAG_STEP_PX = 28;
+
+  function stepShopKind(delta: number) {
+    applyShopKind(shopKindIdx + delta);
+  }
+
+  function handleWheelPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    dragRef.current = { active: true, startY: e.clientY, accY: 0, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function handleWheelPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!dragRef.current.active) return;
+    const dy = e.clientY - dragRef.current.startY;
+    dragRef.current.startY = e.clientY;
+    dragRef.current.accY += dy;
+    if (Math.abs(dragRef.current.accY) > 4) {
+      dragRef.current.moved = true;
+    }
+
+    while (dragRef.current.accY <= -DRAG_STEP_PX) {
+      stepShopKind(1);
+      dragRef.current.accY += DRAG_STEP_PX;
+    }
+    while (dragRef.current.accY >= DRAG_STEP_PX) {
+      stepShopKind(-1);
+      dragRef.current.accY -= DRAG_STEP_PX;
+    }
+    setDragOffsetY(Math.max(-12, Math.min(12, dragRef.current.accY * 0.45)));
+  }
+
+  function handleWheelPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    if (!dragRef.current.active) return;
+    dragRef.current.active = false;
+    dragRef.current.accY = 0;
+    setDragOffsetY(0);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  function handleWheelScroll(e: React.WheelEvent<HTMLDivElement>) {
+    e.preventDefault();
+    wheelAccRef.current += e.deltaY;
+    if (Math.abs(wheelAccRef.current) >= 24) {
+      stepShopKind(wheelAccRef.current > 0 ? 1 : -1);
+      wheelAccRef.current = 0;
+    }
   }
 
   function selectCardAndContinue() {
@@ -154,6 +333,7 @@ export function SignupWizardPage() {
     setError(null);
     setSubmitting(true);
     try {
+      const effectiveShopName = shopName.trim() || 'My Loyalty Shop';
       const reg = await apiRequest<{
         accessToken: string;
         user: AuthUser;
@@ -165,7 +345,7 @@ export function SignupWizardPage() {
           name: ownerName,
           email,
           password,
-          businessName: shopName,
+          businessName: effectiveShopName,
           category: shopKind.category,
         }),
       });
@@ -178,9 +358,9 @@ export function SignupWizardPage() {
           'x-business-id': reg.business.id,
         },
         body: JSON.stringify({
-          name: shopName,
+          name: effectiveShopName,
           category: shopKind.category,
-          address: address || `${shopName} Main Street${pinCode ? ` (${pinCode})` : ''}`,
+          address: address || `${effectiveShopName} Main Street${pinCode ? ` (${pinCode})` : ''}`,
           contactPhone: whatsapp,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
           averageTicketCents: 1200,
@@ -195,50 +375,102 @@ export function SignupWizardPage() {
             'x-business-id': reg.business.id,
           },
           body: JSON.stringify({
-            name: `${shopName} Storefront`,
+            name: `${effectiveShopName} Storefront`,
             address,
             coordinates,
-            nearbyAlertMessage: nearbyMessage.replace('{shop}', shopName),
+            nearbyAlertMessage: nearbyMessage.replace('{shop}', effectiveShopName),
           }),
         }).catch(() => {});
       }
 
+      let resolvedLogoUrl = logoPreview;
+      if (logoFile) {
+        try {
+          const fd = new FormData();
+          fd.append('file', logoFile);
+          const uploaded = await apiRequest<{ url: string }>('/businesses/upload', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${reg.accessToken}`,
+              'x-business-id': reg.business.id,
+            },
+            body: fd,
+          });
+          if (uploaded?.url) resolvedLogoUrl = uploaded.url;
+        } catch {
+          // keep data URL preview if upload endpoint unavailable
+        }
+      }
+
+      if (resolvedLogoUrl) {
+        await apiRequest('/businesses/current', {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${reg.accessToken}`,
+            'x-business-id': reg.business.id,
+          },
+          body: JSON.stringify({ logoUrl: resolvedLogoUrl }),
+        }).catch(() => {});
+      }
+
       const backendType = mapSlugToBackendCardType(activeRefCard.slug);
-      await apiRequest('/loyalty-programs', {
-        method: 'POST',
+      const programPayload = {
+        name: `${effectiveShopName} ${activeRefCard.title}`,
+        cardType: backendType,
+        isDefault: true,
+        isActive: true,
+        visitCooldownMinutes: 15,
+        appearance: {
+          shopName: effectiveShopName,
+          category: shopKind.category,
+          primaryColor: swatch.bg,
+          secondaryColor: swatch.accent,
+          logoUrl: resolvedLogoUrl,
+          address: address || '',
+          contactInfo: email,
+        },
+        stampConfig: {
+          totalStamps: shopKind.totalStamps,
+          rewardName: offer || shopKind.reward,
+          autoReset: true,
+          halfwayRewardEnabled: false,
+        },
+        couponConfig: {
+          discountType: 'percentage',
+          discountValue: 20,
+          couponTitle: offer,
+          validityDays:
+            validity === '7 days' ? 7 : validity === '14 days' ? 14 : validity === '60 days' ? 60 : 30,
+          singleUse: true,
+        },
+      };
+
+      const existingPrograms = await apiRequest<Array<{ _id: string }>>('/loyalty-programs', {
         headers: {
           Authorization: `Bearer ${reg.accessToken}`,
           'x-business-id': reg.business.id,
         },
-        body: JSON.stringify({
-          name: `${shopName} ${activeRefCard.title}`,
-          cardType: backendType,
-          visitCooldownMinutes: 15,
-          appearance: {
-            shopName,
-            category: shopKind.category,
-            primaryColor: swatch.bg,
-            secondaryColor: swatch.accent,
-            logoUrl: logoPreview,
-            address: address || '',
-            contactInfo: email,
+      }).catch(() => []);
+
+      if (existingPrograms.length > 0) {
+        await apiRequest(`/loyalty-programs/${existingPrograms[0]._id}`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${reg.accessToken}`,
+            'x-business-id': reg.business.id,
           },
-          stampConfig: {
-            totalStamps: 8,
-            rewardName: offer,
-            autoReset: true,
-            halfwayRewardEnabled: false,
+          body: JSON.stringify(programPayload),
+        });
+      } else {
+        await apiRequest('/loyalty-programs', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${reg.accessToken}`,
+            'x-business-id': reg.business.id,
           },
-          couponConfig: {
-            discountType: 'percentage',
-            discountValue: 20,
-            couponTitle: offer,
-            validityDays:
-              validity === '7 days' ? 7 : validity === '14 days' ? 14 : validity === '60 days' ? 60 : 30,
-            singleUse: true,
-          },
-        }),
-      });
+          body: JSON.stringify(programPayload),
+        });
+      }
 
       navigate('/dashboard');
     } catch (err) {
@@ -364,19 +596,19 @@ export function SignupWizardPage() {
   const wheelOffsets = [-3, -2, -1, 0, 1, 2, 3];
   const resolvedNearbyText = nearbyMessage.replace('{shop}', shopName || 'Your Shop');
 
-  // STEPS 2-10: Borderless Warm Stone Canvas matching uploaded Screenshots 1, 2, 3
+  // STEPS 2-10: Mobile-first Upper Card + White Bottom Sheet Form; Desktop Split Canvas
   return (
     <div
-      className="mk-root flex min-h-screen items-center justify-center bg-[#F4F3EE] px-6 py-12 text-[#111111] sm:px-12"
+      className="mk-root flex min-h-screen flex-col justify-between bg-[#F4F3EE] text-[#111111] lg:items-center lg:justify-center lg:px-12 lg:py-12"
       style={{
-        fontFamily: "'Inter', 'Archivo', system-ui, sans-serif",
+        fontFamily: "'Bricolage Grotesque', 'Inter', system-ui, sans-serif",
         backgroundImage:
-          'radial-gradient(circle at 74% 50%, rgba(255,255,255,0.85) 0%, #F4F3EE 46%)',
+          'radial-gradient(circle at 50% 22%, rgba(255,255,255,0.85) 0%, #F4F3EE 62%)',
       }}
     >
-      <div className="mx-auto grid w-full max-w-[1120px] items-center gap-12 lg:grid-cols-12">
-        {/* Left Clean Borderless Form Column */}
-        <div className="space-y-6 lg:col-span-6">
+      <div className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col lg:grid lg:flex-none lg:grid-cols-12 lg:items-center lg:gap-12">
+        {/* Form Column: Bottom Rounded Sheet on Mobile (order-2), Left Column on Desktop (lg:order-1) */}
+        <div className="order-2 flex-1 rounded-t-[28px] bg-white px-5 pt-5 pb-7 shadow-[0_-12px_36px_rgba(17,17,17,0.08)] space-y-5 lg:order-1 lg:col-span-6 lg:flex-none lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none lg:space-y-6">
           <button
             type="button"
             onClick={() => setStep((s) => Math.max(1, s - 1))}
@@ -385,22 +617,40 @@ export function SignupWizardPage() {
             <ArrowLeft className="h-3.5 w-3.5" /> Back
           </button>
 
-          {/* STEP 2: Vertical Wheel Picker + Category Portrait Photo */}
+          {/* STEP 2: Draggable Vertical Wheel Picker + Category Portrait Photo */}
           {step === 2 && (
-            <div className="space-y-6">
+            <div className="space-y-5 lg:space-y-6">
               <div>
-                <h1 className="text-[32px] font-extrabold tracking-tight text-[#111111]">
+                <h1 className="font-display text-[26px] font-extrabold leading-[1.08] tracking-tight text-[#111111] sm:text-[36px]">
                   What kind of place do you run?
                 </h1>
-                <p className="mt-1 text-sm text-[#5F5F59]">Your card changes to match.</p>
+                <p className="mt-1 text-[14px] text-[#5F5F59] sm:text-[15px]">
+                  Your card changes to match.
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-8">
-                {/* Vertical Wheel Listbox */}
+              <div className="flex items-center justify-between gap-3 sm:justify-start sm:gap-8">
+                {/* Draggable Vertical Wheel Listbox */}
                 <div
                   role="listbox"
+                  tabIndex={0}
                   aria-label="Kinds of place"
-                  className="flex min-w-[200px] flex-col gap-1.5 select-none"
+                  onPointerDown={handleWheelPointerDown}
+                  onPointerMove={handleWheelPointerMove}
+                  onPointerUp={handleWheelPointerEnd}
+                  onPointerCancel={handleWheelPointerEnd}
+                  onWheel={handleWheelScroll}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      stepShopKind(1);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      stepShopKind(-1);
+                    }
+                  }}
+                  style={{ transform: `translateY(${dragOffsetY}px)` }}
+                  className="flex min-w-0 flex-1 touch-none cursor-grab flex-col gap-1 select-none transition-transform duration-75 active:cursor-grabbing focus:outline-none sm:min-w-[210px] sm:flex-none sm:gap-1.5"
                 >
                   {wheelOffsets.map((offset) => {
                     const idx = (shopKindIdx + offset + SHOP_KINDS.length) % SHOP_KINDS.length;
@@ -412,15 +662,21 @@ export function SignupWizardPage() {
                         type="button"
                         role="option"
                         aria-selected={offset === 0}
-                        onClick={() => setShopKindIdx(idx)}
-                        className={`text-left transition-all ${
+                        onClick={() => {
+                          if (dragRef.current.moved) {
+                            dragRef.current.moved = false;
+                            return;
+                          }
+                          applyShopKind(idx);
+                        }}
+                        className={`truncate text-left transition-all ${
                           offset === 0
-                            ? 'py-1 text-[28px] font-extrabold tracking-tight text-[#111111]'
+                            ? 'font-display py-0.5 text-[24px] font-extrabold tracking-tight text-[#111111] sm:py-1 sm:text-[32px]'
                             : abs === 1
-                              ? 'text-[17px] font-semibold text-[#7A7A73] hover:text-[#111111]'
+                              ? 'text-[16px] font-semibold text-[#7A7A73] hover:text-[#111111] sm:text-[18px]'
                               : abs === 2
-                                ? 'text-[15px] font-medium text-[#B0B0A8] hover:text-[#5F5F59]'
-                                : 'text-[13px] font-medium text-[#D2D2CA] hover:text-[#94948C]'
+                                ? 'text-[14px] font-medium text-[#B0B0A8] hover:text-[#5F5F59] sm:text-[15.5px]'
+                                : 'text-[12.5px] font-medium text-[#D2D2CA] hover:text-[#94948C] sm:text-[13.5px]'
                         }`}
                       >
                         {item.label}
@@ -429,20 +685,28 @@ export function SignupWizardPage() {
                   })}
                 </div>
 
-                {/* Live Category Portrait Photo */}
-                <div className="h-[260px] w-[195px] overflow-hidden rounded-[20px] shadow-[0_20px_44px_rgba(17,17,17,0.18)]">
-                  <img
-                    src={shopKind.photo}
-                    alt={shopKind.label}
-                    className="h-full w-full object-cover transition-opacity duration-200"
-                  />
+                {/* Live Category Portrait Photo with Smooth Cross-Fade */}
+                <div className="relative h-[196px] w-[138px] shrink-0 overflow-hidden rounded-[20px] bg-[#E5E4DE] shadow-[0_18px_38px_rgba(17,17,17,0.18)] sm:h-[270px] sm:w-[205px] sm:rounded-[22px]">
+                  {SHOP_KINDS.map((item, idx) => {
+                    const isActive = idx === shopKindIdx;
+                    return (
+                      <img
+                        key={item.label}
+                        src={item.photo}
+                        alt={item.label}
+                        className={`absolute inset-0 h-full w-full object-cover transition-all duration-500 ease-in-out ${
+                          isActive ? 'scale-100 opacity-100' : 'pointer-events-none scale-105 opacity-0'
+                        }`}
+                      />
+                    );
+                  })}
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-[#B8F000] px-6 text-sm font-bold text-[#111111] transition-colors hover:bg-[#C6FB2A]"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#B8F000] px-6 text-sm font-bold text-[#111111] transition-colors hover:bg-[#C6FB2A] lg:h-11 lg:w-auto"
               >
                 Next <ArrowRight className="h-4 w-4" />
               </button>
@@ -528,7 +792,10 @@ export function SignupWizardPage() {
                   <button
                     key={p}
                     type="button"
-                    onClick={() => setOffer(p)}
+                    onClick={() => {
+                      setHasCustomOffer(true);
+                      setOffer(p);
+                    }}
                     className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
                       offer === p
                         ? 'border-[#111111] bg-[#B8F000] text-[#111111]'
@@ -542,7 +809,10 @@ export function SignupWizardPage() {
               <Input
                 label="Or write your own"
                 value={offer}
-                onChange={(e) => setOffer(e.target.value)}
+                onChange={(e) => {
+                  setHasCustomOffer(true);
+                  setOffer(e.target.value);
+                }}
               />
               <button
                 type="button"
@@ -603,7 +873,10 @@ export function SignupWizardPage() {
                         key={s.name}
                         type="button"
                         aria-label={`Select ${s.name} color`}
-                        onClick={() => setSwatch(s)}
+                        onClick={() => {
+                          setHasCustomColor(true);
+                          setSwatch(s);
+                        }}
                         className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-transform ${
                           selected
                             ? 'ring-2 ring-[#111111] ring-offset-2 ring-offset-[#F4F3EE] scale-105'
@@ -636,6 +909,7 @@ export function SignupWizardPage() {
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       if (f) {
+                        setLogoFile(f);
                         const reader = new FileReader();
                         reader.onload = () => setLogoPreview(String(reader.result ?? ''));
                         reader.readAsDataURL(f);
@@ -778,8 +1052,8 @@ export function SignupWizardPage() {
           )}
         </div>
 
-        {/* Right Preview Column: Card on Steps 2-7 & 10, Playing Storefront Video on Steps 8-9 */}
-        <div className="flex flex-col items-center justify-center lg:col-span-6">
+        {/* Preview Column: Upper Hero Card on Mobile (order-1), Right Column on Desktop (lg:order-2) */}
+        <div className="order-1 flex flex-col items-center justify-center px-4 pt-5 pb-6 lg:order-2 lg:col-span-6 lg:p-0">
           {step === 8 || step === 9 ? (
             <StorefrontWalkbyAnimation
               shopName={shopName}
@@ -791,7 +1065,7 @@ export function SignupWizardPage() {
           ) : (
             <div className="flex flex-col items-center">
               <WalletPassShowcaseCard spec={liveSpec} size="lg" />
-              <p className="mt-4 max-w-[290px] text-center text-xs leading-relaxed text-[#5F5F59]">
+              <p className="mt-5 hidden max-w-[330px] text-center text-[13px] leading-relaxed text-[#5F5F59] lg:block">
                 The card your customers add to Apple Wallet or Google Wallet. It changes as you
                 answer.
               </p>

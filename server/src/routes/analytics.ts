@@ -59,6 +59,11 @@ analyticsRouter.get('/overview', async (req, res, next) => {
     res.json({
       success: true,
       data: {
+        business: {
+          name: req.business!.name,
+          currency: req.business!.currency,
+          averageTicketCents: req.business!.averageTicketCents,
+        },
         kpis: {
           totalCustomers,
           newRegulars,
@@ -72,6 +77,7 @@ analyticsRouter.get('/overview', async (req, res, next) => {
           ...recentVisits.map((v) => ({
             id: v._id.toString(),
             kind: 'visit' as const,
+            customerId: (v.customerId as unknown as { _id?: { toString: () => string } })?._id?.toString(),
             customerName:
               (v.customerId as unknown as { firstName?: string })?.firstName ?? 'Guest',
             staffName: (v.staffId as unknown as { name?: string })?.name,
@@ -80,6 +86,7 @@ analyticsRouter.get('/overview', async (req, res, next) => {
           ...recentRedemptions.map((r) => ({
             id: r._id.toString(),
             kind: 'redemption' as const,
+            customerId: (r.customerId as unknown as { _id?: { toString: () => string } })?._id?.toString(),
             customerName:
               (r.customerId as unknown as { firstName?: string })?.firstName ?? 'Guest',
             detail: r.rewardTitle,

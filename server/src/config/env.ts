@@ -18,8 +18,18 @@ export const env = {
   isProd: process.env.NODE_ENV === 'production',
   isTest: process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST),
   port: intEnv('PORT', 5001),
-  appUrl: process.env.APP_URL ?? 'http://localhost:5173',
-  apiUrl: process.env.API_URL ?? 'http://localhost:5001',
+  appUrl: (
+    process.env.APP_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? 'https://loyora-server.vercel.app'
+      : 'http://localhost:5173')
+  ).replace(/\/+$/, ''),
+  apiUrl: (
+    process.env.API_URL ||
+    (process.env.NODE_ENV === 'production'
+      ? 'https://loyora.onrender.com'
+      : 'http://localhost:5001')
+  ).replace(/\/+$/, ''),
   mongodbUri: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/fourthvisit',
   redisUrl: process.env.REDIS_URL ?? '',
   jwtAccessSecret:

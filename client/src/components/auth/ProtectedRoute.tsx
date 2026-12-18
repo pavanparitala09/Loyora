@@ -14,7 +14,7 @@ export function ProtectedRoute({
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#090D16] text-[#94A3B8]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F3EE] text-[#5F5F59]">
         Loading workspace…
       </div>
     );

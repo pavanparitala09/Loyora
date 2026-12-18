@@ -27,14 +27,8 @@ function resolvePublicAppUrl(req: Request): string {
   if (env.isTest) return env.appUrl;
 
   const isLocal = (u: string) => /localhost|127\.0\.0\.1/.test(u);
-  if (process.env.APP_URL && !isLocal(process.env.APP_URL)) {
+  if (!isLocal(env.appUrl)) {
     return env.appUrl.replace(/\/+$/, '');
-  }
-
-  const forwardedHost = req.headers['x-forwarded-host'] as string | undefined;
-  const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined) || 'https';
-  if (forwardedHost && !isLocal(forwardedHost)) {
-    return `${forwardedProto}://${forwardedHost}`;
   }
 
   const origin = req.headers.origin;

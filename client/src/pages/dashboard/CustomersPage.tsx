@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Stamp } from 'lucide-react';
+import { Plus, Stamp } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -42,9 +41,10 @@ export function CustomersPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [newFirstName, setNewFirstName] = useState('');
   const [newEmail, setNewEmail] = useState('');
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [creating, setCreating] = useState(false);
 
-  const { data } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['customers', search, segment],
     queryFn: () =>
       apiRequest<{ items: CustomerItem[]; pagination: { total: number } }>(
@@ -54,14 +54,26 @@ export function CustomersPage() {
 
   async function handleAddCustomer(e: React.FormEvent) {
     e.preventDefault();
-    await apiRequest('/customers', {
-      method: 'POST',
-      body: JSON.stringify({ firstName: newFirstName, email: newEmail || undefined }),
-    });
-    setNewFirstName('');
-    setNewEmail('');
-    setAddOpen(false);
-    await queryClient.invalidateQueries({ queryKey: ['customers'] });
+    setCreating(true);
+    setActionNotice(null);
+    try {
+      await apiRequest('/customers', {
+        method: 'POST',
+        body: JSON.stringify({ firstName: newFirstName, email: newEmail || undefined }),
+      });
+      setNewFirstName('');
+      setNewEmail('');
+      setAddOpen(false);
+      setActionNotice({ ok: true, text: `Added ${newFirstName} and created their loyalty card.` });
+      await queryClient.invalidateQueries({ queryKey: ['customers'] });
+    } catch (err) {
+      setActionNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Unable to add customer',
+      });
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function issueVisit(cardId: string, customerName?: string) {
@@ -71,12 +83,18 @@ export function CustomersPage() {
         method: 'POST',
         body: JSON.stringify({ cardId, bypassCooldown: true }),
       });
-      setActionNotice(
-        customerName ? `+1 stamp / visit added for ${customerName}.` : '+1 stamp / visit recorded.',
-      );
+      setActionNotice({
+        ok: true,
+        text: customerName
+          ? `+1 stamp / visit added for ${customerName}.`
+          : '+1 stamp / visit recorded.',
+      });
       await queryClient.invalidateQueries({ queryKey: ['customers'] });
     } catch (err) {
-      setActionNotice(err instanceof Error ? err.message : 'Failed to record visit');
+      setActionNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Failed to record visit',
+      });
     }
   }
 
@@ -189,47 +207,71 @@ export function CustomersPage() {
       </div>
 
       {actionNotice && (
-        <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
-          {actionNotice}
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            actionNotice.ok
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+              : 'border-rose-300 bg-rose-50 text-rose-800'
+          }`}
+        >
+          {actionNotice.text}
         </div>
       )}
 
-      <Card className="flex flex-wrap items-end gap-4 p-4">
-        <div className="min-w-[220px] flex-1">
-          <Input
-            label="Search"
-            placeholder="Search by first name, email, or WhatsApp…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+      {isError && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
+          <span>Unable to load customers.</span>
+          <button type="button" onClick={() => void refetch()} className="font-bold underline">
+            Retry
+          </button>
         </div>
-        <div className="w-48">
-          <Select
-            label="Segment"
-            value={segment}
-            onChange={(e) => setSegment(e.target.value)}
-            options={[
-              { value: 'all', label: 'All Segments' },
-              { value: 'new', label: 'New' },
-              { value: 'regular', label: 'Regulars' },
-              { value: 'at_risk', label: 'At Risk' },
-              { value: 'lapsed', label: 'Lapsed' },
-            ]}
-          />
+      )}
+
+      <Card className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-[220px] flex-1">
+            <Input
+              placeholder="Search by name, email, or WhatsApp…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'regular', label: 'Regulars' },
+              { id: 'new', label: 'New' },
+              { id: 'at_risk', label: 'At Risk' },
+              { id: 'lapsed', label: 'Lapsed' },
+            ].map((seg) => (
+              <button
+                key={seg.id}
+                type="button"
+                onClick={() => setSegment(seg.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  segment === seg.id
+                    ? 'bg-[#B8F000] text-[#111111]'
+                    : 'bg-[#F4F3EE] text-[#5F5F59] hover:text-[#111111]'
+                }`}
+              >
+                {seg.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <Button variant="outline" size="md">
-          <Search className="h-4 w-4" />
-          Filter
-        </Button>
       </Card>
 
-      <DataTable
-        columns={columns}
-        data={data?.items ?? []}
-        keyExtractor={(r) => r._id}
-        emptyMessage="No customers found matching your filters."
-        onRowClick={(r) => navigate(`/dashboard/customers/${r._id}`)}
-      />
+      {isLoading ? (
+        <div className="h-48 animate-pulse rounded-2xl bg-white/70" />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={data?.items ?? []}
+          keyExtractor={(r) => r._id}
+          emptyMessage="No customers found matching your filters."
+          onRowClick={(r) => navigate(`/dashboard/customers/${r._id}`)}
+        />
+      )}
 
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Customer">
         <form onSubmit={handleAddCustomer} className="space-y-4">
@@ -245,7 +287,7 @@ export function CustomersPage() {
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
           />
-          <Button type="submit" variant="primary" className="w-full">
+          <Button type="submit" variant="primary" isLoading={creating} className="w-full">
             Create Customer & Pass
           </Button>
         </form>

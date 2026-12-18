@@ -29,16 +29,12 @@ import {
 
 import { OnboardingPage } from '@/pages/dashboard/OnboardingPage';
 import { DashboardOverviewPage } from '@/pages/dashboard/DashboardOverviewPage';
-import { CardDesignerPage } from '@/pages/dashboard/CardDesignerPage';
-import { ProgramsPage } from '@/pages/dashboard/ProgramsPage';
+import { CardHubPage } from '@/pages/dashboard/CardHubPage';
 import { CustomersPage } from '@/pages/dashboard/CustomersPage';
 import { CustomerDetailPage } from '@/pages/dashboard/CustomerDetailPage';
-import { CounterKitPage } from '@/pages/dashboard/CounterKitPage';
 import { CampaignsPage } from '@/pages/dashboard/CampaignsPage';
 import { AnalyticsPage } from '@/pages/dashboard/AnalyticsPage';
-import { LocationsPage } from '@/pages/dashboard/LocationsPage';
-import { StaffPage } from '@/pages/dashboard/StaffPage';
-import { BillingPage } from '@/pages/dashboard/BillingPage';
+import { ShopSettingsPage } from '@/pages/dashboard/ShopSettingsPage';
 import { CounterStationPage } from '@/pages/counter/CounterStationPage';
 
 export function App() {
@@ -94,16 +90,18 @@ export function App() {
 
         {/* Protected Merchant Dashboard */}
         <Route path="/dashboard" element={<ProtectedRoute><DashboardOverviewPage /></ProtectedRoute>} />
-        <Route path="/dashboard/designer" element={<ProtectedRoute><CardDesignerPage /></ProtectedRoute>} />
-        <Route path="/dashboard/programs" element={<ProtectedRoute><ProgramsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/card" element={<ProtectedRoute><CardHubPage defaultTab="design" /></ProtectedRoute>} />
+        <Route path="/dashboard/designer" element={<ProtectedRoute><CardHubPage defaultTab="design" /></ProtectedRoute>} />
+        <Route path="/dashboard/programs" element={<ProtectedRoute><CardHubPage defaultTab="programs" /></ProtectedRoute>} />
+        <Route path="/dashboard/counter-kit" element={<ProtectedRoute><CardHubPage defaultTab="kit" /></ProtectedRoute>} />
         <Route path="/dashboard/customers" element={<ProtectedRoute><CustomersPage /></ProtectedRoute>} />
         <Route path="/dashboard/customers/:id" element={<ProtectedRoute><CustomerDetailPage /></ProtectedRoute>} />
-        <Route path="/dashboard/counter-kit" element={<ProtectedRoute><CounterKitPage /></ProtectedRoute>} />
         <Route path="/dashboard/campaigns" element={<ProtectedRoute><CampaignsPage /></ProtectedRoute>} />
         <Route path="/dashboard/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
-        <Route path="/dashboard/locations" element={<ProtectedRoute><LocationsPage /></ProtectedRoute>} />
-        <Route path="/dashboard/staff" element={<ProtectedRoute><StaffPage /></ProtectedRoute>} />
-        <Route path="/dashboard/billing" element={<ProtectedRoute><BillingPage /></ProtectedRoute>} />
+        <Route path="/dashboard/shop" element={<ProtectedRoute><ShopSettingsPage defaultTab="locations" /></ProtectedRoute>} />
+        <Route path="/dashboard/locations" element={<ProtectedRoute><ShopSettingsPage defaultTab="locations" /></ProtectedRoute>} />
+        <Route path="/dashboard/staff" element={<ProtectedRoute><ShopSettingsPage defaultTab="staff" /></ProtectedRoute>} />
+        <Route path="/dashboard/billing" element={<ProtectedRoute><ShopSettingsPage defaultTab="billing" /></ProtectedRoute>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

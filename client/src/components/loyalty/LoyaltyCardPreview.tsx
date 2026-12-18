@@ -11,6 +11,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { CardType } from '@fourthvisit/shared';
+import { resolveAssetUrl } from '@/lib/api';
 import { cn } from '@/lib/cn';
 
 export interface LoyaltyCardPreviewProps {
@@ -66,6 +67,7 @@ export function LoyaltyCardPreview({
   primaryColor,
   secondaryColor,
   logoUrl,
+  heroImageUrl,
   rewardName = 'A free coffee',
   totalStamps = 8,
   currentStamps = 3,
@@ -89,6 +91,8 @@ export function LoyaltyCardPreview({
   const labelAccent = getScallopedAccentColor(primaryColor, secondaryColor, isLightBg);
   const stampFill = labelAccent;
   const stampIconText = getContrastText(stampFill);
+  const resolvedLogoUrl = resolveAssetUrl(logoUrl);
+  const resolvedHeroUrl = resolveAssetUrl(heroImageUrl);
 
   useEffect(() => {
     let active = true;
@@ -184,9 +188,9 @@ export function LoyaltyCardPreview({
       {/* Top Header Strip */}
       <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          {logoUrl ? (
+          {resolvedLogoUrl ? (
             <img
-              src={logoUrl}
+              src={resolvedLogoUrl}
               alt={`${shopName} logo`}
               className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-black/10 bg-white"
             />
@@ -222,6 +226,18 @@ export function LoyaltyCardPreview({
           <p className="text-[20px] font-bold tracking-tight tabular-nums">{topRightValue}</p>
         </div>
       </div>
+
+      {/* Optional Uploaded Business Hero Banner */}
+      {resolvedHeroUrl && (
+        <div className="relative h-24 w-full overflow-hidden">
+          <img
+            src={resolvedHeroUrl}
+            alt={shopName || 'Business banner'}
+            className="h-full w-full object-cover"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 to-transparent" />
+        </div>
+      )}
 
       {/* Full-Width Diagonal-Striped Middle Stamp / Card Band */}
       <div

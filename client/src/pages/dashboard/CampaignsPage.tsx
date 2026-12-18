@@ -29,7 +29,7 @@ interface CampaignsPayload {
 
 export function CampaignsPage() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['campaigns'],
     queryFn: () => apiRequest<CampaignsPayload>('/campaigns'),
   });
@@ -40,50 +40,93 @@ export function CampaignsPage() {
   const [channel, setChannel] = useState<'wallet_lockscreen' | 'email' | 'whatsapp'>('wallet_lockscreen');
   const [messageTitle, setMessageTitle] = useState('Bonus Stamp Today');
   const [messageBody, setMessageBody] = useState('Drop by before 6pm for a bonus stamp on your card.');
-  const [winBackStatus, setWinBackStatus] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function createAndSend(e: React.FormEvent) {
     e.preventDefault();
-    await apiRequest('/campaigns', {
-      method: 'POST',
-      body: JSON.stringify({
-        name,
-        type,
-        audience,
-        channel,
-        messageTitle,
-        messageBody,
-        sendNow: true,
-      }),
-    });
-    await queryClient.invalidateQueries({ queryKey: ['campaigns'] });
+    setSending(true);
+    setNotice(null);
+    try {
+      await apiRequest('/campaigns', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          type,
+          audience,
+          channel,
+          messageTitle,
+          messageBody,
+          sendNow: true,
+        }),
+      });
+      setNotice({ ok: true, text: `Message "${name}" queued for delivery.` });
+      await queryClient.invalidateQueries({ queryKey: ['campaigns'] });
+    } catch (err) {
+      setNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Unable to send campaign',
+      });
+    } finally {
+      setSending(false);
+    }
   }
 
   async function scanOverdue() {
-    const res = await apiRequest<{ overdueCount: number }>('/campaigns/win-back/scan', {
-      method: 'POST',
-    });
-    setWinBackStatus(`Identified ${res.overdueCount} overdue customer(s) for win-back.`);
+    setScanning(true);
+    setNotice(null);
+    try {
+      const res = await apiRequest<{ overdueCount: number }>('/campaigns/win-back/scan', {
+        method: 'POST',
+      });
+      setNotice({
+        ok: true,
+        text: `Found ${res.overdueCount} overdue customer(s) ready for a win-back nudge.`,
+      });
+    } catch (err) {
+      setNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Failed to scan overdue customers',
+      });
+    } finally {
+      setScanning(false);
+    }
   }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold">Campaigns & Retention</h1>
+          <h1 className="font-display text-2xl font-bold">Messages</h1>
           <p className="text-sm text-[#5F5F59]">
-            Send segmented lock-screen or email campaigns with automatic quiet hours & weekly caps.
+            Send lock-screen updates or emails to regulars while respecting quiet hours.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void scanOverdue()}>
+        <Button variant="outline" size="sm" isLoading={scanning} onClick={() => void scanOverdue()}>
           <RefreshCw className="h-4 w-4" />
-          Scan Overdue Win-Back Customers
+          Check Overdue Customers
         </Button>
       </div>
 
-      {winBackStatus && (
-        <div className="rounded-xl border border-[#111111]/40 bg-[#111111]/10 p-3 text-xs text-[#111111]">
-          {winBackStatus}
+      {notice && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            notice.ok
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+              : 'border-rose-300 bg-rose-50 text-rose-800'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      {isError && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
+          <span>Unable to load messages.</span>
+          <button type="button" onClick={() => void refetch()} className="font-bold underline">
+            Retry
+          </button>
         </div>
       )}
 
@@ -91,24 +134,29 @@ export function CampaignsPage() {
         <Card className="p-6 lg:col-span-5">
           <h2 className="flex items-center gap-2 font-semibold">
             <Megaphone className="h-4 w-4 text-[#111111]" />
-            Launch Campaign
+            Send a Message
           </h2>
           <form onSubmit={createAndSend} className="mt-4 space-y-4">
-            <Input label="Campaign Name" required value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              label="Campaign Name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
             <div className="grid gap-3 sm:grid-cols-2">
               <Select
                 label="Type"
                 value={type}
                 onChange={(e) => setType(e.target.value as typeof type)}
                 options={[
-                  { value: 'broadcast', label: 'Broadcast' },
+                  { value: 'broadcast', label: 'Announcement' },
                   { value: 'win_back', label: 'Win-Back' },
                   { value: 'birthday', label: 'Birthday' },
                   { value: 'review_request', label: 'Review Request' },
                 ]}
               />
               <Select
-                label="Audience Segment"
+                label="Who receives it"
                 value={audience}
                 onChange={(e) => setAudience(e.target.value as typeof audience)}
                 options={[
@@ -121,73 +169,78 @@ export function CampaignsPage() {
             </div>
 
             <Select
-              label="Delivery Channel"
+              label="Channel"
               value={channel}
               onChange={(e) => setChannel(e.target.value as typeof channel)}
               options={[
-                { value: 'wallet_lockscreen', label: 'Wallet Lock Screen Notification (Active)' },
-                { value: 'email', label: 'Email (Active)' },
-                { value: 'whatsapp', label: 'WhatsApp (External BSP Required)' },
+                { value: 'wallet_lockscreen', label: 'Wallet Lock Screen Notification' },
+                { value: 'email', label: 'Email' },
+                { value: 'whatsapp', label: 'WhatsApp (Setup required)' },
               ]}
             />
 
             <Input
-              label="Notification Title"
+              label="Title"
               required
               value={messageTitle}
               onChange={(e) => setMessageTitle(e.target.value)}
             />
             <Textarea
-              label="Message Body"
+              label="Message"
               rows={3}
               required
               value={messageBody}
               onChange={(e) => setMessageBody(e.target.value)}
             />
 
-            <Button type="submit" variant="primary" className="w-full">
+            <Button type="submit" variant="primary" isLoading={sending} className="w-full">
               <Send className="h-4 w-4" />
-              Send Campaign (Respects Quiet Hours)
+              Send Message
             </Button>
           </form>
         </Card>
 
         <Card className="p-6 lg:col-span-7">
-          <h2 className="font-semibold">Campaign History & Delivery Breakdown</h2>
+          <h2 className="font-semibold">Sent Messages</h2>
           <div className="mt-4 space-y-3">
-            {(data?.campaigns ?? []).length === 0 ? (
-              <p className="py-10 text-center text-sm text-[#5F5F59]">No campaigns launched yet.</p>
+            {isLoading ? (
+              <div className="h-32 animate-pulse rounded-xl bg-[#F4F3EE]" />
+            ) : (data?.campaigns ?? []).length === 0 ? (
+              <p className="py-10 text-center text-sm text-[#5F5F59]">
+                No messages sent yet. Use the form on the left to reach your regulars.
+              </p>
             ) : (
               data?.campaigns.map((c) => (
                 <div
                   key={c._id}
-                  className="rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-4"
+                  className="rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="font-semibold">{c.name}</p>
-                      <p className="text-xs text-[#5F5F59]">
-                        {c.type} · {c.audience} · {c.channel}
+                      <p className="text-xs capitalize text-[#5F5F59]">
+                        {c.type.replace('_', ' ')} · {c.audience.replace(/_/g, ' ')} ·{' '}
+                        {c.channel.replace('_', ' ')}
                       </p>
                     </div>
                     <Badge variant="success">{c.status}</Badge>
                   </div>
                   <div className="mt-3 grid grid-cols-4 gap-2 text-center text-xs">
-                    <div className="rounded-lg bg-[#F1F1ED] p-2">
+                    <div className="rounded-lg bg-white p-2">
                       <p className="text-[#5F5F59]">Targeted</p>
-                      <p className="font-bold">{c.stats?.targeted ?? 0}</p>
+                      <p className="font-bold text-[#111111]">{c.stats?.targeted ?? 0}</p>
                     </div>
-                    <div className="rounded-lg bg-[#F1F1ED] p-2">
-                      <p className="text-[#5F5F59]">Delivered</p>
-                      <p className="font-bold text-[#22C55E]">{c.stats?.delivered ?? 0}</p>
+                    <div className="rounded-lg bg-white p-2">
+                      <p className="text-[#5F5F59]">Sent</p>
+                      <p className="font-bold text-emerald-700">{c.stats?.delivered ?? 0}</p>
                     </div>
-                    <div className="rounded-lg bg-[#F1F1ED] p-2">
+                    <div className="rounded-lg bg-white p-2">
                       <p className="text-[#5F5F59]">Quiet Delayed</p>
                       <p className="font-bold text-[#111111]">{c.stats?.delayedQuietHours ?? 0}</p>
                     </div>
-                    <div className="rounded-lg bg-[#F1F1ED] p-2">
+                    <div className="rounded-lg bg-white p-2">
                       <p className="text-[#5F5F59]">Cap Skipped</p>
-                      <p className="font-bold text-amber-300">{c.stats?.skippedFrequencyCap ?? 0}</p>
+                      <p className="font-bold text-amber-800">{c.stats?.skippedFrequencyCap ?? 0}</p>
                     </div>
                   </div>
                 </div>

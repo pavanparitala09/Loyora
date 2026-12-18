@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Gift, Star, Sparkles } from 'lucide-react';
+import { Gift, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 export type ReferenceCardSlug =
@@ -34,6 +34,9 @@ export interface ReferenceCardSpec {
   goodFor?: string;
   bullets?: string[];
   challengeDaysTotal?: number;
+  totalStamps?: number;
+  filledStamps?: number;
+  stampIcon?: 'heart' | 'star' | 'coffee' | 'scissors' | 'sparkles' | 'check';
 }
 
 export const REFERENCE_NINE_CARDS: ReferenceCardSpec[] = [
@@ -277,20 +280,74 @@ export function WalletPassShowcaseCard({
     };
   }, [spec.slug]);
 
-  const accentText = spec.accentColor.toUpperCase() === '#B8F000' ? '#111111' : '#FFFFFF';
+  const accentText =
+    spec.accentColor.toUpperCase() === '#B8F000' ||
+    spec.accentColor.toUpperCase() === '#F4A9CB' ||
+    spec.accentColor.toUpperCase() === '#F5B841'
+      ? '#111111'
+      : '#FFFFFF';
   const daysTotal = spec.challengeDaysTotal ?? 22;
+  const totalStamps = spec.totalStamps ?? 8;
+  const filledStamps = Math.min(totalStamps - 1, spec.filledStamps ?? 3);
+
+  function renderScallopedSealIcon() {
+    const strokeColor = accentText;
+    if (spec.stampIcon === 'heart') {
+      return (
+        <path
+          d="M12 19.2c-.3 0-.6-.1-.8-.3C7.2 15.4 4.8 13.1 4.8 10.1c0-2.2 1.7-3.9 3.8-3.9 1.3 0 2.5.6 3.4 1.7.9-1.1 2.1-1.7 3.4-1.7 2.1 0 3.8 1.7 3.8 3.9 0 3-2.4 5.3-6.4 8.8-.2.2-.5.3-.8.3Z"
+          fill={strokeColor}
+        />
+      );
+    }
+    if (spec.stampIcon === 'coffee') {
+      return (
+        <path
+          d="M5 9h10v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V9Zm10 1h1.5a2 2 0 1 1 0 4H15"
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      );
+    }
+    if (spec.stampIcon === 'scissors') {
+      return (
+        <>
+          <circle cx="7.5" cy="8.5" r="2.2" fill="none" stroke={strokeColor} strokeWidth="1.9" />
+          <circle cx="7.5" cy="15.5" r="2.2" fill="none" stroke={strokeColor} strokeWidth="1.9" />
+          <path d="M18 7 9.4 14M9.4 10 18 17" stroke={strokeColor} strokeWidth="1.9" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (spec.stampIcon === 'sparkles') {
+      return (
+        <path
+          d="M12 4.5 13.9 10l5.6 2-5.6 2L12 19.5 10.1 14 4.5 12l5.6-2L12 4.5Z"
+          fill={strokeColor}
+        />
+      );
+    }
+    return (
+      <path
+        d="M12 4.8 14.1 9.1l4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7L12 4.8Z"
+        fill={strokeColor}
+      />
+    );
+  }
 
   return (
     <div
       className={cn(
-        'flex flex-col justify-between overflow-hidden rounded-[22px] shadow-[0_24px_54px_rgba(17,17,17,0.14)] select-none',
-        isLg ? 'w-[318px] p-5' : 'w-[278px] p-4',
+        'flex flex-col justify-between overflow-hidden rounded-[24px] shadow-[0_24px_54px_rgba(17,17,17,0.16)] transition-colors duration-300 select-none',
+        isLg ? 'w-[min(340px,86vw)] sm:w-[376px] p-5 sm:p-6' : 'w-[278px] p-4',
         className,
       )}
       style={{
         backgroundColor: spec.bgColor,
         color: spec.textColor,
-        fontFamily: "'Inter', system-ui, sans-serif",
+        fontFamily: "'Bricolage Grotesque', 'Inter', system-ui, sans-serif",
       }}
     >
       {/* Top Header Row matching reference seal + shop name + DAY / STAMPS */}
@@ -300,65 +357,145 @@ export function WalletPassShowcaseCard({
             <img
               src={spec.logoUrl}
               alt={spec.shopName}
-              className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-black/15"
+              className={cn(
+                'shrink-0 rounded-full object-cover ring-1 ring-black/15',
+                isLg ? 'h-10 w-10' : 'h-8 w-8',
+              )}
             />
           ) : (
             <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-dashed text-[11px] font-extrabold shadow-sm"
-              style={{
-                backgroundColor: spec.accentColor,
-                borderColor: accentText === '#111111' ? 'rgba(17,17,17,0.35)' : 'rgba(255,255,255,0.55)',
-                color: accentText,
-              }}
+              className={cn(
+                'relative flex shrink-0 items-center justify-center font-extrabold',
+                isLg ? 'h-10 w-10 text-[10px]' : 'h-8 w-8 text-[9px]',
+              )}
+              style={{ color: accentText }}
             >
-              {spec.logoText.slice(0, 1)}
+              <svg viewBox="0 0 100 100" className="h-full w-full drop-shadow-xs">
+                <path
+                  d="M55.28 3.10A6.06 6.06 0 0 1 65.59 5.45A6.06 6.06 0 0 1 75.11 10.03A6.06 6.06 0 0 1 83.38 16.62A6.06 6.06 0 0 1 89.97 24.89A6.06 6.06 0 0 1 94.55 34.41A6.06 6.06 0 0 1 96.90 44.72A6.06 6.06 0 0 1 96.90 55.28A6.06 6.06 0 0 1 94.55 65.59A6.06 6.06 0 0 1 89.97 75.11A6.06 6.06 0 0 1 83.38 83.38A6.06 6.06 0 0 1 75.11 89.97A6.06 6.06 0 0 1 65.59 94.55A6.06 6.06 0 0 1 55.28 96.90A6.06 6.06 0 0 1 44.72 96.90A6.06 6.06 0 0 1 34.41 94.55A6.06 6.06 0 0 1 24.89 89.97A6.06 6.06 0 0 1 16.62 83.38A6.06 6.06 0 0 1 10.03 75.11A6.06 6.06 0 0 1 5.45 65.59A6.06 6.06 0 0 1 3.10 55.28A6.06 6.06 0 0 1 3.10 44.72A6.06 6.06 0 0 1 5.45 34.41A6.06 6.06 0 0 1 10.03 24.89A6.06 6.06 0 0 1 16.62 16.62A6.06 6.06 0 0 1 24.89 10.03A6.06 6.06 0 0 1 34.41 5.45A6.06 6.06 0 0 1 44.72 3.10A6.06 6.06 0 0 1 55.28 3.10Z"
+                  fill={spec.accentColor}
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="none"
+                  stroke={accentText}
+                  strokeOpacity="0.45"
+                  strokeWidth="2.5"
+                />
+              </svg>
+              <span className="absolute">{spec.logoText.slice(0, 2)}</span>
             </div>
           )}
-          <span className={cn('truncate font-semibold', isLg ? 'text-[15px]' : 'text-[13px]')}>
+          <span className={cn('truncate font-semibold', isLg ? 'text-[17px]' : 'text-[13px]')}>
             {spec.shopName}
           </span>
         </div>
 
         <div className="text-right leading-tight">
           <p
-            className="text-[9px] font-bold uppercase tracking-wider"
+            className={cn('font-bold uppercase tracking-wider', isLg ? 'text-[10px]' : 'text-[9px]')}
             style={{ color: spec.accentColor }}
           >
             {spec.topRightLabel}
           </p>
-          <p className={cn('font-semibold', isLg ? 'text-[18px]' : 'text-[14px]')}>
+          <p className={cn('font-bold', isLg ? 'text-[22px]' : 'text-[14px]')}>
             {spec.topRightValue}
           </p>
         </div>
       </div>
 
-      {/* Middle body per card type */}
-      <div className={cn('flex flex-col justify-center', isLg ? 'my-5 min-h-[126px]' : 'my-4 min-h-[112px]')}>
+      {/* Middle body per card type — fixed height so card size never jumps across business types */}
+      <div className={cn('flex flex-col justify-center', isLg ? 'my-5 h-[156px]' : 'my-4 h-[116px]')}>
         {(spec.slug === 'stamp' || spec.slug === 'visit_pack') && (
-          <div className="grid grid-cols-4 gap-2.5">
-            {Array.from({ length: 8 }).map((_, idx) => {
-              const filled = spec.slug === 'visit_pack' ? idx < 4 : idx < 3;
-              const isGift = spec.slug === 'stamp' && idx === 7;
-              return (
-                <div
-                  key={idx}
-                  className="flex aspect-square items-center justify-center rounded-full border text-[11px] font-bold"
-                  style={{
-                    backgroundColor: filled ? spec.accentColor : 'rgba(128,128,128,0.16)',
-                    borderColor: filled ? spec.accentColor : 'rgba(128,128,128,0.35)',
-                    color: filled ? accentText : spec.textColor,
-                  }}
-                >
-                  {isGift ? (
-                    <Gift className="h-4 w-4" />
-                  ) : filled ? (
-                    <Star className="h-4 w-4 fill-current" />
-                  ) : (
-                    idx + 1
-                  )}
-                </div>
-              );
-            })}
+          <div
+            className={cn(
+              'relative flex h-full items-center overflow-hidden transition-colors duration-300',
+              isLg ? '-mx-5 px-5 sm:-mx-6 sm:px-6' : '-mx-4 px-4',
+            )}
+            style={{
+              backgroundColor: 'rgba(0,0,0,0.16)',
+            }}
+          >
+            {/* Subtle horizontal wavy contour lines matching reference card band */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 400 120"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-15"
+            >
+              {[14, 34, 54, 74, 94, 112].map((y, rowIdx) => (
+                <path
+                  key={y}
+                  d={`M0 ${y} Q 100 ${y + (rowIdx % 2 === 0 ? -8 : 8)}, 200 ${y} T 400 ${y}`}
+                  fill="none"
+                  stroke={spec.textColor}
+                  strokeWidth="1.2"
+                />
+              ))}
+            </svg>
+
+            <div
+              className={cn(
+                'relative grid w-full items-center',
+                isLg ? 'gap-2.5' : 'gap-2',
+              )}
+              style={{
+                gridTemplateColumns: `repeat(${totalStamps <= 6 ? totalStamps : 4}, minmax(0, 1fr))`,
+              }}
+            >
+              {Array.from({ length: totalStamps }).map((_, idx) => {
+                const filled =
+                  spec.slug === 'visit_pack' ? idx < Math.min(4, totalStamps - 1) : idx < filledStamps;
+                const isGift = spec.slug === 'stamp' && idx === totalStamps - 1;
+
+                if (filled) {
+                  return (
+                    <div
+                      key={idx}
+                      className="relative flex aspect-square items-center justify-center transition-transform duration-300"
+                    >
+                      <svg viewBox="0 0 100 100" className="h-full w-full drop-shadow-sm">
+                        <path
+                          d="M55.28 3.10A6.06 6.06 0 0 1 65.59 5.45A6.06 6.06 0 0 1 75.11 10.03A6.06 6.06 0 0 1 83.38 16.62A6.06 6.06 0 0 1 89.97 24.89A6.06 6.06 0 0 1 94.55 34.41A6.06 6.06 0 0 1 96.90 44.72A6.06 6.06 0 0 1 96.90 55.28A6.06 6.06 0 0 1 94.55 65.59A6.06 6.06 0 0 1 89.97 75.11A6.06 6.06 0 0 1 83.38 83.38A6.06 6.06 0 0 1 75.11 89.97A6.06 6.06 0 0 1 65.59 94.55A6.06 6.06 0 0 1 55.28 96.90A6.06 6.06 0 0 1 44.72 96.90A6.06 6.06 0 0 1 34.41 94.55A6.06 6.06 0 0 1 24.89 89.97A6.06 6.06 0 0 1 16.62 83.38A6.06 6.06 0 0 1 10.03 75.11A6.06 6.06 0 0 1 5.45 65.59A6.06 6.06 0 0 1 3.10 55.28A6.06 6.06 0 0 1 3.10 44.72A6.06 6.06 0 0 1 5.45 34.41A6.06 6.06 0 0 1 10.03 24.89A6.06 6.06 0 0 1 16.62 16.62A6.06 6.06 0 0 1 24.89 10.03A6.06 6.06 0 0 1 34.41 5.45A6.06 6.06 0 0 1 44.72 3.10A6.06 6.06 0 0 1 55.28 3.10Z"
+                          fill={spec.accentColor}
+                        />
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r="38"
+                          fill="none"
+                          stroke={accentText}
+                          strokeOpacity="0.4"
+                          strokeWidth="2.4"
+                        />
+                      </svg>
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="pointer-events-none absolute h-[44%] w-[44%]"
+                      >
+                        {renderScallopedSealIcon()}
+                      </svg>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={idx}
+                    className="flex aspect-square items-center justify-center rounded-full border-[1.5px] border-dashed text-[13px] font-bold transition-colors duration-300"
+                    style={{
+                      backgroundColor: isGift ? 'rgba(255,255,255,0.12)' : 'transparent',
+                      borderColor: isGift ? spec.textColor : 'rgba(180,180,180,0.45)',
+                      color: spec.textColor,
+                    }}
+                  >
+                    {isGift ? <Gift className="h-[46%] w-[46%]" /> : idx + 1}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -513,10 +650,10 @@ export function WalletPassShowcaseCard({
       </div>
 
       {/* Metadata strip */}
-      <div className="mb-4 grid grid-cols-3 gap-2 text-[11px]">
+      <div className={cn('mb-5 grid grid-cols-3 gap-2', isLg ? 'text-[12.5px]' : 'text-[11px]')}>
         <div>
           <p
-            className="text-[8px] font-bold uppercase tracking-wider"
+            className={cn('font-bold uppercase tracking-wider', isLg ? 'text-[9px]' : 'text-[8px]')}
             style={{ color: spec.accentColor }}
           >
             {spec.footerLeftLabel}
@@ -525,7 +662,7 @@ export function WalletPassShowcaseCard({
         </div>
         <div>
           <p
-            className="text-[8px] font-bold uppercase tracking-wider"
+            className={cn('font-bold uppercase tracking-wider', isLg ? 'text-[9px]' : 'text-[8px]')}
             style={{ color: spec.accentColor }}
           >
             {spec.footerMidLabel}
@@ -534,7 +671,7 @@ export function WalletPassShowcaseCard({
         </div>
         <div className="text-right">
           <p
-            className="text-[8px] font-bold uppercase tracking-wider"
+            className={cn('font-bold uppercase tracking-wider', isLg ? 'text-[9px]' : 'text-[8px]')}
             style={{ color: spec.accentColor }}
           >
             MEMBER
@@ -546,20 +683,20 @@ export function WalletPassShowcaseCard({
       {/* White QR Block */}
       <div
         className={cn(
-          'mx-auto rounded-xl bg-white p-2 text-center text-[#111111] shadow-sm',
-          isLg ? 'w-[136px]' : 'w-[112px]',
+          'mx-auto rounded-2xl bg-white p-2.5 text-center text-[#111111] shadow-sm',
+          isLg ? 'w-[162px]' : 'w-[112px]',
         )}
       >
         {qrUrl ? (
           <img
             src={qrUrl}
             alt="Pass QR"
-            className={cn('mx-auto', isLg ? 'h-[108px] w-[108px]' : 'h-20 w-20')}
+            className={cn('mx-auto', isLg ? 'h-[132px] w-[132px]' : 'h-20 w-20')}
           />
         ) : (
-          <div className={cn('bg-slate-100', isLg ? 'h-[108px] w-[108px]' : 'h-20 w-20')} />
+          <div className={cn('bg-slate-100', isLg ? 'h-[132px] w-[132px]' : 'h-20 w-20')} />
         )}
-        <p className="mt-1 font-mono text-[9px] font-semibold tracking-wider text-slate-600">
+        <p className={cn('mt-1 font-mono font-semibold tracking-wider text-slate-600', isLg ? 'text-[10.5px]' : 'text-[9px]')}>
           Q7K2ZD
         </p>
       </div>

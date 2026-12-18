@@ -63,7 +63,7 @@ export function OnboardingPage() {
         }),
       });
       await refreshSession();
-      navigate('/dashboard/designer');
+      navigate('/dashboard/card');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Onboarding failed');
     }

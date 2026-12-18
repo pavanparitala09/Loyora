@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CARD_TYPES,
@@ -8,14 +8,14 @@ import {
   type BusinessCategory,
   type CardType,
 } from '@fourthvisit/shared';
-import { Check, QrCode, Upload } from 'lucide-react';
+import { Check, QrCode, Upload, X } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { LoyaltyCardPreview } from '@/components/loyalty/LoyaltyCardPreview';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, resolveAssetUrl } from '@/lib/api';
 
 interface LoyaltyProgramDoc {
   _id: string;
@@ -81,11 +81,22 @@ interface LoyaltyProgramDoc {
   };
 }
 
-export function CardDesignerPage() {
+export function CardDesignerPage({
+  embedded = false,
+  initialProgramId,
+}: {
+  embedded?: boolean;
+  initialProgramId?: string;
+} = {}) {
   const queryClient = useQueryClient();
+  const initializedRef = useRef(false);
   const { data: programs } = useQuery({
     queryKey: ['loyalty-programs'],
     queryFn: () => apiRequest<LoyaltyProgramDoc[]>('/loyalty-programs'),
+  });
+  const { data: currentBusiness } = useQuery({
+    queryKey: ['business-current'],
+    queryFn: () => apiRequest<{ business: { currency?: string } }>('/businesses/current'),
   });
 
   const [editingId, setEditingId] = useState<string>('new');
@@ -127,15 +138,27 @@ export function CardDesignerPage() {
   const [couponValidityDays, setCouponValidityDays] = useState(30);
 
   const [saving, setSaving] = useState(false);
+  const [uploadingTarget, setUploadingTarget] = useState<'logo' | 'hero' | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [joinQr, setJoinQr] = useState<{ joinUrl: string; qrDataUrl: string } | null>(null);
 
   useEffect(() => {
-    if (programs && programs.length > 0 && editingId === 'new') {
-      loadProgramIntoEditor(programs[0]);
+    if (!programs || programs.length === 0) return;
+    if (initialProgramId) {
+      const target = programs.find((p) => p._id === initialProgramId);
+      if (target) {
+        loadProgramIntoEditor(target);
+        initializedRef.current = true;
+        return;
+      }
     }
-  }, [programs]);
+    if (!initializedRef.current) {
+      loadProgramIntoEditor(programs[0]);
+      initializedRef.current = true;
+    }
+  }, [programs, initialProgramId]);
 
   function loadProgramIntoEditor(p: LoyaltyProgramDoc) {
     setEditingId(p._id);
@@ -183,8 +206,11 @@ export function CardDesignerPage() {
 
   function applyCategoryPreset(next: BusinessCategory) {
     const preset = CATEGORY_PRESETS[next];
+    const currentPresetDefault = CATEGORY_PRESETS[category].defaultShopName;
     setCategory(next);
-    setShopName(preset.defaultShopName);
+    if (!shopName.trim() || shopName === currentPresetDefault) {
+      setShopName(preset.defaultShopName);
+    }
     setRewardName(preset.defaultRewardName);
     setPrimaryColor(preset.primaryColor);
     setSecondaryColor(preset.secondaryColor);
@@ -192,19 +218,33 @@ export function CardDesignerPage() {
   }
 
   async function handleImageUpload(file: File, target: 'logo' | 'hero') {
-    const fd = new FormData();
-    fd.append('file', file);
-    const asset = await apiRequest<{ url: string }>('/businesses/upload', {
-      method: 'POST',
-      body: fd,
-    });
-    if (target === 'logo') setLogoUrl(asset.url);
-    else setHeroImageUrl(asset.url);
+    setErrorMsg(null);
+    setUploadingTarget(target);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const asset = await apiRequest<{ url: string }>('/businesses/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      if (target === 'logo') {
+        setLogoUrl(asset.url);
+        setSavedMsg('Logo uploaded! Click "Save Card" to persist it on your loyalty card.');
+      } else {
+        setHeroImageUrl(asset.url);
+        setSavedMsg('Business image uploaded! Click "Save Card" to persist it on your loyalty card.');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Image upload failed');
+    } finally {
+      setUploadingTarget(null);
+    }
   }
 
   async function handleSave() {
     setSaving(true);
     setSavedMsg(null);
+    setErrorMsg(null);
     try {
       const spinPrizes = spinPrizeText
         .split(',')
@@ -266,7 +306,7 @@ export function CardDesignerPage() {
           ],
         },
         prepaidConfig: {
-          currency: 'USD',
+          currency: currentBusiness?.business?.currency || 'USD',
           topUpBonusPercent,
           minTopUpCents: 1000,
           allowNegativeBalance: false,
@@ -306,28 +346,48 @@ export function CardDesignerPage() {
         });
       }
 
+      if (logoUrl) {
+        await apiRequest('/businesses/current', {
+          method: 'PATCH',
+          body: JSON.stringify({ logoUrl }),
+        }).catch(() => {});
+      }
+
       await queryClient.invalidateQueries({ queryKey: ['loyalty-programs'] });
       setSavedMsg('Loyalty card configuration saved!');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save card configuration');
     } finally {
       setSaving(false);
     }
   }
 
   async function openJoinQrModal() {
-    const res = await apiRequest<{ joinUrl: string; qrDataUrl: string }>('/qr/join-code');
-    setJoinQr(res);
-    setQrModalOpen(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiRequest<{ joinUrl: string; qrDataUrl: string }>('/qr/join-code');
+      setJoinQr(res);
+      setQrModalOpen(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to generate joining QR code');
+    }
   }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold">Interactive Card Designer</h1>
+        {!embedded ? (
+          <div>
+            <h1 className="font-display text-2xl font-bold">Card Designer</h1>
+            <p className="text-sm text-[#5F5F59]">
+              Customize your branding, reward rules, and preview live.
+            </p>
+          </div>
+        ) : (
           <p className="text-sm text-[#5F5F59]">
-            Customize branding, select any of the 8 loyalty card engines, and preview live.
+            Update colors, reward rules, or create a new card — changes appear live on the right.
           </p>
-        </div>
+        )}
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -342,11 +402,11 @@ export function CardDesignerPage() {
           </Button>
           <Button variant="outline" size="sm" onClick={() => void openJoinQrModal()}>
             <QrCode className="h-4 w-4" />
-            Joining QR Code
+            Joining QR
           </Button>
           <Button variant="primary" size="sm" isLoading={saving} onClick={() => void handleSave()}>
             <Check className="h-4 w-4" />
-            Save Configuration
+            Save Card
           </Button>
         </div>
       </div>
@@ -354,6 +414,11 @@ export function CardDesignerPage() {
       {savedMsg && (
         <div className="rounded-xl border border-[#22C55E]/40 bg-[#22C55E]/15 px-4 py-2.5 text-sm text-[#166534]">
           {savedMsg}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+          {errorMsg}
         </div>
       )}
 
@@ -406,10 +471,10 @@ export function CardDesignerPage() {
                   key={preset.id}
                   type="button"
                   onClick={() => applyCategoryPreset(preset.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium ${
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     category === preset.id
-                      ? 'border-[#111111] bg-[#111111]/20 text-[#111111]'
-                      : 'border-[#E3E3DD] bg-[#F1F1ED] text-[#5F5F59]'
+                      ? 'border-[#111111] bg-[#B8F000] text-[#111111]'
+                      : 'border-[#E3E3DD] bg-[#F4F3EE] text-[#5F5F59]'
                   }`}
                 >
                   {preset.label}
@@ -465,32 +530,93 @@ export function CardDesignerPage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#E3E3DD] bg-[#F1F1ED] p-3 text-xs hover:border-[#111111]">
-              <Upload className="h-4 w-4 text-[#111111]" />
-              <span>{logoUrl ? 'Change Logo' : 'Upload Logo'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleImageUpload(f, 'logo');
-                }}
-              />
-            </label>
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#E3E3DD] bg-[#F1F1ED] p-3 text-xs hover:border-[#111111]">
-              <Upload className="h-4 w-4 text-[#111111]" />
-              <span>{heroImageUrl ? 'Change Banner Image' : 'Upload Business Image'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleImageUpload(f, 'hero');
-                }}
-              />
-            </label>
+            <div className="space-y-2 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#111111]">Business Logo</span>
+                {logoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setLogoUrl('')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    <X className="h-3 w-3" /> Remove
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                {logoUrl && (
+                  <img
+                    src={resolveAssetUrl(logoUrl)}
+                    alt="Uploaded business logo"
+                    className="h-10 w-10 shrink-0 rounded-full border border-black/10 bg-white object-cover"
+                  />
+                )}
+                <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D2D2CA] bg-white px-3 py-2 text-xs font-medium hover:border-[#111111]">
+                  <Upload className="h-3.5 w-3.5 text-[#111111]" />
+                  <span>
+                    {uploadingTarget === 'logo'
+                      ? 'Uploading…'
+                      : logoUrl
+                        ? 'Change Logo'
+                        : 'Upload Logo'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) void handleImageUpload(f, 'logo');
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#111111]">Business Image (Banner)</span>
+                {heroImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setHeroImageUrl('')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    <X className="h-3 w-3" /> Remove
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                {heroImageUrl && (
+                  <img
+                    src={resolveAssetUrl(heroImageUrl)}
+                    alt="Uploaded business banner"
+                    className="h-10 w-14 shrink-0 rounded-lg border border-black/10 bg-white object-cover"
+                  />
+                )}
+                <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D2D2CA] bg-white px-3 py-2 text-xs font-medium hover:border-[#111111]">
+                  <Upload className="h-3.5 w-3.5 text-[#111111]" />
+                  <span>
+                    {uploadingTarget === 'hero'
+                      ? 'Uploading…'
+                      : heroImageUrl
+                        ? 'Change Image'
+                        : 'Upload Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) void handleImageUpload(f, 'hero');
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

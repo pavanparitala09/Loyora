@@ -54,6 +54,7 @@ export function createApp() {
           .filter(Boolean);
         if (
           allowedOrigins.includes(origin) ||
+          origin === 'https://loyora-server.vercel.app' ||
           /^https:\/\/.+\.vercel\.app$/.test(origin) ||
           /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(
             origin,

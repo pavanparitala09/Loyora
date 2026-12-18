@@ -19,9 +19,9 @@ interface StaffMember {
   stampsIssuedCount: number;
 }
 
-export function StaffPage() {
+export function StaffPage({ embedded = false }: { embedded?: boolean }) {
   const queryClient = useQueryClient();
-  const { data: staff = [] } = useQuery({
+  const { data: staff = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['staff'],
     queryFn: () => apiRequest<StaffMember[]>('/staff'),
   });
@@ -38,10 +38,12 @@ export function StaffPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'manager' | 'staff'>('staff');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleInvite(e: React.FormEvent) {
     e.preventDefault();
+    setSaving(true);
     setError(null);
     try {
       await apiRequest('/staff', {
@@ -55,12 +57,19 @@ export function StaffPage() {
       await queryClient.invalidateQueries({ queryKey: ['staff'] });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add staff member');
+    } finally {
+      setSaving(false);
     }
   }
 
   async function revokeStaff(id: string) {
-    await apiRequest(`/staff/${id}`, { method: 'DELETE' });
-    await queryClient.invalidateQueries({ queryKey: ['staff'] });
+    setError(null);
+    try {
+      await apiRequest(`/staff/${id}`, { method: 'DELETE' });
+      await queryClient.invalidateQueries({ queryKey: ['staff'] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to revoke staff access');
+    }
   }
 
   const columns: DataColumn<StaffMember>[] = [
@@ -102,19 +111,40 @@ export function StaffPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold">Staff & Permissions</h1>
+        {!embedded ? (
+          <div>
+            <h1 className="font-display text-2xl font-bold">Staff & Permissions</h1>
+            <p className="text-sm text-[#5F5F59]">
+              Create individual staff logins, assign roles, and audit counter activity.
+            </p>
+          </div>
+        ) : (
           <p className="text-sm text-[#5F5F59]">
-            Create individual staff logins, assign roles, and audit counter activity.
+            Add staff members so they can scan customer cards at the counter.
           </p>
-        </div>
+        )}
         <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
           <Plus className="h-4 w-4" />
           Add Staff Account
         </Button>
       </div>
 
-      <DataTable columns={columns} data={staff} keyExtractor={(r) => r._id} />
+      {(error || isError) && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+          <span>{error ?? 'Failed to load staff members.'}</span>
+          {isError && (
+            <button type="button" onClick={() => void refetch()} className="font-bold underline">
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="h-40 animate-pulse rounded-2xl bg-white/70" />
+      ) : (
+        <DataTable columns={columns} data={staff} keyExtractor={(r) => r._id} />
+      )}
 
       <Card className="p-6">
         <h2 className="font-semibold">Recent Staff & Security Audit Logs</h2>
@@ -154,8 +184,8 @@ export function StaffPage() {
               { value: 'manager', label: 'Manager (Full Operations)' },
             ]}
           />
-          {error && <p className="text-xs text-rose-400">{error}</p>}
-          <Button type="submit" variant="primary" className="w-full">
+          {error && <p className="text-xs text-rose-600">{error}</p>}
+          <Button type="submit" variant="primary" isLoading={saving} className="w-full">
             Create Staff Login
           </Button>
         </form>

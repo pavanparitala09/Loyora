@@ -19,7 +19,25 @@ export class ApiClientError extends Error {
 
 const TOKEN_STORAGE_KEY = 'fv_access_token';
 const BUSINESS_STORAGE_KEY = 'fv_active_business_id';
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://loyora.onrender.com' : '')
+).replace(/\/+$/, '');
+
+export function buildApiUrl(path: string): string {
+  const apiPath = path.startsWith('/api') ? path : `/api${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${apiPath}` : apiPath;
+}
+
+export function resolveAssetUrl(url?: string): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  if (url.startsWith('/uploads') && API_BASE_URL) {
+    return `${API_BASE_URL}${url}`;
+  }
+  return url;
+}
 
 export function getAccessToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -63,8 +81,7 @@ export async function apiRequest<T>(
     headers.set('x-business-id', businessId);
   }
 
-  const apiPath = path.startsWith('/api') ? path : `/api${path}`;
-  const url = API_BASE_URL ? `${API_BASE_URL}${apiPath}` : apiPath;
+  const url = buildApiUrl(path);
 
   const response = await fetch(url, {
     ...options,
