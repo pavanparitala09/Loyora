@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import type { UserRole } from '@fourthvisit/shared';
 import { User, Business, Staff, type IUser, type IBusiness, type IStaff } from '../models/index.js';
 import { verifyAccessToken } from '../utils/crypto.js';
+import { env } from '../config/env.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '../utils/errors.js';
 
 declare global {
@@ -55,6 +56,24 @@ export function requireRole(...allowedRoles: UserRole[]) {
     }
     next(new ForbiddenError(`Role "${role}" is not authorized for this action`));
   };
+}
+
+/**
+ * Strict Admin authorization guard: requires BOTH role === 'super_admin'
+ * AND exact match against the single authorized admin email from trusted server env.
+ */
+export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.user) {
+    next(new UnauthorizedError('Authentication required'));
+    return;
+  }
+  const verifiedEmail = req.user.email.trim().toLowerCase();
+  if (req.user.role === 'super_admin' && verifiedEmail === env.adminEmail) {
+    req.effectiveRole = 'super_admin';
+    next();
+    return;
+  }
+  next(new ForbiddenError('Admin access denied: unauthorized account'));
 }
 
 /**

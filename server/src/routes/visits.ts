@@ -2,7 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { LoyaltyCard, Visit } from '../models/index.js';
-import { requireAuth, requireTenantAccess } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { loyaltyEngine } from '../services/loyaltyEngine.js';
 import { qrService } from '../services/qrService.js';
@@ -78,7 +78,7 @@ visitsRouter.get('/', async (req, res, next) => {
   }
 });
 
-visitsRouter.post('/', validateBody(recordVisitSchema), async (req, res, next) => {
+visitsRouter.post('/', requireRole('owner', 'manager', 'staff'), validateBody(recordVisitSchema), async (req, res, next) => {
   try {
     const body = req.body as z.infer<typeof recordVisitSchema>;
     let targetCardId = body.cardId;

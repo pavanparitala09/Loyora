@@ -2,7 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { StampTransaction } from '../models/index.js';
-import { requireAuth, requireTenantAccess } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { loyaltyEngine } from '../services/loyaltyEngine.js';
 
@@ -25,6 +25,7 @@ stampsRouter.get('/', async (req, res, next) => {
 
 stampsRouter.post(
   '/issue',
+  requireRole('owner', 'manager', 'staff'),
   validateBody(
     z.object({
       cardId: z.string(),

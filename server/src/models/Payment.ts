@@ -4,13 +4,24 @@ export interface IPayment extends Document {
   _id: Types.ObjectId;
   businessId: Types.ObjectId;
   subscriptionId: Types.ObjectId;
+  premiumRequestId?: Types.ObjectId;
   amountCents: number;
+  amountInr: number;
   currency: string;
-  plan: 'starter' | 'unlimited';
-  billingCycle: 'monthly' | 'annual';
+  plan: 'three_month' | 'twelve_month' | 'starter' | 'unlimited';
+  billingCycle: 'three_month' | 'twelve_month' | 'monthly' | 'annual';
   status: 'succeeded' | 'pending' | 'failed' | 'refunded';
-  provider: 'sandbox' | 'stripe';
+  provider: 'manual_verified' | 'sandbox' | 'stripe';
   externalPaymentId: string;
+  paymentReference?: string;
+  adminNote?: string;
+  proofStorageKey?: string;
+  proofFileName?: string;
+  proofMimeType?: string;
+  proofSizeBytes?: number;
+  verifiedByUserId?: Types.ObjectId;
+  verifiedAt?: Date;
+  approvedAt?: Date;
   invoiceUrl?: string;
   paidAt?: Date;
   createdAt: Date;
@@ -25,17 +36,45 @@ const paymentSchema = new Schema<IPayment>(
       required: true,
       index: true,
     },
+    premiumRequestId: {
+      type: Schema.Types.ObjectId,
+      ref: 'PremiumRequest',
+      unique: true,
+      sparse: true,
+    },
     amountCents: { type: Number, required: true },
-    currency: { type: String, default: 'USD' },
-    plan: { type: String, enum: ['starter', 'unlimited'], required: true },
-    billingCycle: { type: String, enum: ['monthly', 'annual'], required: true },
+    amountInr: { type: Number, default: 0 },
+    currency: { type: String, default: 'INR' },
+    plan: {
+      type: String,
+      enum: ['three_month', 'twelve_month', 'starter', 'unlimited'],
+      required: true,
+    },
+    billingCycle: {
+      type: String,
+      enum: ['three_month', 'twelve_month', 'monthly', 'annual'],
+      required: true,
+    },
     status: {
       type: String,
       enum: ['succeeded', 'pending', 'failed', 'refunded'],
       default: 'succeeded',
     },
-    provider: { type: String, enum: ['sandbox', 'stripe'], default: 'sandbox' },
+    provider: {
+      type: String,
+      enum: ['manual_verified', 'sandbox', 'stripe'],
+      default: 'manual_verified',
+    },
     externalPaymentId: { type: String, required: true, unique: true },
+    paymentReference: { type: String, default: '' },
+    adminNote: { type: String, default: '' },
+    proofStorageKey: { type: String, default: '' },
+    proofFileName: { type: String, default: '' },
+    proofMimeType: { type: String, default: '' },
+    proofSizeBytes: { type: Number, default: 0 },
+    verifiedByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
+    verifiedAt: { type: Date },
+    approvedAt: { type: Date },
     invoiceUrl: { type: String },
     paidAt: { type: Date },
   },
@@ -43,5 +82,6 @@ const paymentSchema = new Schema<IPayment>(
 );
 
 paymentSchema.index({ businessId: 1, createdAt: -1 });
+paymentSchema.index({ status: 1, createdAt: -1 });
 
 export const Payment = mongoose.model<IPayment>('Payment', paymentSchema);

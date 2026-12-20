@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   apiRequest,
   getAccessToken,
@@ -11,7 +12,11 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  phone?: string;
+  phoneVerified?: boolean;
+  avatarUrl?: string;
   role: UserRole;
+  accountTypeSelected?: boolean;
   emailVerified: boolean;
 }
 
@@ -43,6 +48,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [business, setBusiness] = useState<AuthBusiness | null>(null);
   const [businesses, setBusinesses] = useState<AuthBusiness[]>([]);
@@ -101,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setBusiness(null);
       setBusinesses([]);
+      queryClient.clear();
     }
   }
 

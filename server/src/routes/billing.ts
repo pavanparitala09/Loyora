@@ -1,56 +1,45 @@
 import { Router } from 'express';
-import crypto from 'node:crypto';
 import { z } from 'zod';
-import { Payment } from '../models/index.js';
+import {
+  AuditLog,
+  LoyaltyProgram,
+  Notification,
+  Payment,
+  PremiumRequest,
+} from '../models/index.js';
 import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
-import { billingService, PLAN_CATALOG } from '../services/billingService.js';
-import { env } from '../config/env.js';
-import { UnauthorizedError } from '../utils/errors.js';
+import { billingService, isPremiumPlanActive, PLAN_CATALOG } from '../services/billingService.js';
+import { ConflictError } from '../utils/errors.js';
 
 export const billingRouter = Router();
 
-// Public configurable pricing catalog
-billingRouter.get('/plans', (_req, res) => {
-  res.json({
-    success: true,
-    data: {
-      plans: Object.values(PLAN_CATALOG),
-      paymentDriver: env.paymentDriver,
-    },
-  });
-});
-
-// Payment gateway webhook with HMAC signature verification
-billingRouter.post('/webhook', async (req, res, next) => {
+// Public configurable pricing catalog (Free ₹0, 3-Month ₹999, 12-Month ₹2,999)
+billingRouter.get('/plans', async (_req, res, next) => {
   try {
-    const signature = req.headers['x-webhook-signature'] as string | undefined;
-    const secret = env.stripeWebhookSecret || env.qrSigningSecret;
-    const rawPayload = JSON.stringify(req.body);
-    const expected = crypto.createHmac('sha256', secret).update(rawPayload).digest('hex');
-
-    if (!signature || signature !== expected) {
-      throw new UnauthorizedError('Invalid payment webhook signature');
-    }
-
-    const event = req.body as {
-      type?: string;
-      businessId?: string;
-      plan?: 'starter' | 'unlimited';
-      billingCycle?: 'monthly' | 'annual';
-      paymentId?: string;
-    };
-
-    if (event.type === 'invoice.paid' && event.businessId && event.plan) {
-      await billingService.changePlan(
-        event.businessId as unknown as import('mongoose').Types.ObjectId,
-        event.plan,
-        event.billingCycle ?? 'monthly',
-        event.paymentId,
-      );
-    }
-
-    res.json({ success: true, received: true });
+    const settings = await billingService.ensureSettings();
+    res.json({
+      success: true,
+      data: {
+        plans: [
+          {
+            ...PLAN_CATALOG.free,
+            maxLoyaltyCards: settings.freePlanMaxCards,
+            stampLimit: settings.freePlanMaxStamps,
+          },
+          {
+            ...PLAN_CATALOG.three_month,
+            priceInr: settings.threeMonthPriceInr,
+          },
+          {
+            ...PLAN_CATALOG.twelve_month,
+            priceInr: settings.twelveMonthPriceInr,
+          },
+        ],
+        upiId: settings.upiId,
+        paymentInstructions: settings.paymentInstructions,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -60,17 +49,76 @@ billingRouter.use(requireAuth, requireTenantAccess);
 
 billingRouter.get('/status', async (req, res, next) => {
   try {
-    const [subscription, payments] = await Promise.all([
-      billingService.ensureSubscription(req.business!._id),
-      Payment.find({ businessId: req.business!._id }).sort({ createdAt: -1 }).limit(50),
-    ]);
+    const businessId = req.business!._id;
+    const [subscription, payments, premiumRequests, cardCount, cumulativeStamps, settings] =
+      await Promise.all([
+        billingService.ensureSubscription(businessId),
+        Payment.find({ businessId }).sort({ createdAt: -1 }).limit(50),
+        PremiumRequest.find({ businessId }).sort({ createdAt: -1 }).limit(20),
+        LoyaltyProgram.countDocuments({ businessId }),
+        billingService.getCumulativeStampsCount(businessId),
+        billingService.ensureSettings(),
+      ]);
+
+    const isPremium = isPremiumPlanActive(subscription);
     res.json({
       success: true,
       data: {
         subscription,
-        payments,
-        plans: Object.values(PLAN_CATALOG),
-        paymentDriver: env.paymentDriver,
+        isPremium,
+        cardCount,
+        maxLoyaltyCards: isPremium ? null : settings.freePlanMaxCards,
+        cumulativeStamps,
+        freeStampAllowance: settings.freePlanMaxStamps,
+        // Never leak internal admin notes or private proof storage metadata to business owners
+        payments: payments.map((p) => ({
+          _id: p._id,
+          businessId: p.businessId,
+          subscriptionId: p.subscriptionId,
+          premiumRequestId: p.premiumRequestId,
+          amountCents: p.amountCents,
+          amountInr: p.amountInr,
+          currency: p.currency,
+          plan: p.plan,
+          billingCycle: p.billingCycle,
+          status: p.status,
+          provider: p.provider,
+          externalPaymentId: p.externalPaymentId,
+          paymentReference: p.paymentReference,
+          verifiedAt: p.verifiedAt,
+          approvedAt: p.approvedAt,
+          paidAt: p.paidAt,
+          createdAt: p.createdAt,
+        })),
+        // Never leak internal admin approval notes to business owners; only share rejection reason
+        premiumRequests: premiumRequests.map((pr) => ({
+          _id: pr._id,
+          plan: pr.plan,
+          amountInr: pr.amountInr,
+          paymentReference: pr.paymentReference,
+          paymentNote: pr.paymentNote,
+          status: pr.status,
+          adminNote: pr.status === 'rejected' ? pr.adminNote : '',
+          reviewedAt: pr.reviewedAt,
+          createdAt: pr.createdAt,
+        })),
+        plans: [
+          {
+            ...PLAN_CATALOG.free,
+            maxLoyaltyCards: settings.freePlanMaxCards,
+            stampLimit: settings.freePlanMaxStamps,
+          },
+          {
+            ...PLAN_CATALOG.three_month,
+            priceInr: settings.threeMonthPriceInr,
+          },
+          {
+            ...PLAN_CATALOG.twelve_month,
+            priceInr: settings.twelveMonthPriceInr,
+          },
+        ],
+        upiId: settings.upiId,
+        paymentInstructions: settings.paymentInstructions,
       },
     });
   } catch (err) {
@@ -78,37 +126,64 @@ billingRouter.get('/status', async (req, res, next) => {
   }
 });
 
+// Business owner submits a Premium Upgrade Request (verified & activated by Admin)
 billingRouter.post(
-  '/subscribe',
+  '/request-premium',
   requireRole('owner'),
   validateBody(
     z.object({
-      plan: z.enum(['starter', 'unlimited']),
-      billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
+      plan: z.enum(['three_month', 'twelve_month']),
+      paymentReference: z.string().trim().min(4, 'Enter your payment UTR / Transaction ID').max(120),
+      paymentNote: z.string().trim().max(400).optional().default(''),
     }),
   ),
   async (req, res, next) => {
     try {
-      const result = await billingService.changePlan(
-        req.business!._id,
-        req.body.plan,
-        req.body.billingCycle,
-      );
-      res.json({ success: true, data: result });
+      const businessId = req.business!._id;
+      const existingPending = await PremiumRequest.findOne({ businessId, status: 'pending' });
+      if (existingPending) {
+        throw new ConflictError(
+          'You already have a pending premium upgrade request awaiting admin verification.',
+        );
+      }
+
+      const settings = await billingService.ensureSettings();
+      const amountInr =
+        req.body.plan === 'twelve_month'
+          ? settings.twelveMonthPriceInr
+          : settings.threeMonthPriceInr;
+
+      const request = await PremiumRequest.create({
+        businessId,
+        ownerUserId: req.user!._id,
+        plan: req.body.plan,
+        amountInr,
+        paymentReference: req.body.paymentReference,
+        paymentNote: req.body.paymentNote,
+        status: 'pending',
+      });
+
+      await AuditLog.create({
+        businessId,
+        actorUserId: req.user!._id,
+        action: 'premium.request.submitted',
+        resourceType: 'PremiumRequest',
+        resourceId: request._id.toString(),
+        metadata: { plan: req.body.plan, amountInr, paymentReference: req.body.paymentReference },
+      });
+
+      await Notification.create({
+        businessId,
+        recipientType: 'owner',
+        category: 'billing',
+        title: 'Premium request submitted',
+        body: `Your ${req.body.plan === 'twelve_month' ? '12-Month' : '3-Month'} Premium request (₹${amountInr}) is awaiting admin verification.`,
+        linkUrl: '/dashboard/billing',
+      });
+
+      res.status(201).json({ success: true, data: request });
     } catch (err) {
       next(err);
     }
   },
 );
-
-billingRouter.post('/cancel', requireRole('owner'), async (req, res, next) => {
-  try {
-    const sub = await billingService.ensureSubscription(req.business!._id);
-    sub.cancelAtPeriodEnd = true;
-    sub.status = 'canceled';
-    await sub.save();
-    res.json({ success: true, data: sub });
-  } catch (err) {
-    next(err);
-  }
-});

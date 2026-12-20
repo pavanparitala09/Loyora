@@ -117,6 +117,11 @@ function DashboardShell({
     void queryClient.invalidateQueries();
   }
 
+  async function markOneNotifRead(id: string) {
+    await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
+    void queryClient.invalidateQueries({ queryKey: ['owner-notifications'] });
+  }
+
   async function markAllNotifsRead() {
     await apiRequest('/notifications/read-all', { method: 'POST' }).catch(() => {});
     void queryClient.invalidateQueries({ queryKey: ['owner-notifications'] });
@@ -336,7 +341,10 @@ function DashboardShell({
                           <Link
                             key={n._id}
                             to={n.linkUrl || '/dashboard/notifications'}
-                            onClick={() => setNotifOpen(false)}
+                            onClick={() => {
+                              setNotifOpen(false);
+                              if (!n.readAt) void markOneNotifRead(n._id);
+                            }}
                             className={cn(
                               'block rounded-xl p-2 text-xs transition hover:bg-[#F4F3EE]',
                               !n.readAt && 'bg-[#B8F000]/15',

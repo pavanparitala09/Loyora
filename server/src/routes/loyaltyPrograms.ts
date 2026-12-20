@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { loyaltyProgramSchema } from '@fourthvisit/shared';
 import { LoyaltyProgram } from '../models/index.js';
+import { billingService } from '../services/billingService.js';
 import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { NotFoundError } from '../utils/errors.js';
+import { runInTransaction } from '../utils/transaction.js';
 
 export const loyaltyProgramsRouter = Router();
 
@@ -40,10 +42,19 @@ loyaltyProgramsRouter.post(
   validateBody(loyaltyProgramSchema),
   async (req, res, next) => {
     try {
-      const program = await LoyaltyProgram.create({
-        businessId: req.business!._id,
-        ...req.body,
-        isActive: true,
+      const program = await runInTransaction(async (session) => {
+        await billingService.assertAndLockCardCreationSlot(req.business!._id, session);
+        const [created] = await LoyaltyProgram.create(
+          [
+            {
+              businessId: req.business!._id,
+              ...req.body,
+              isActive: true,
+            },
+          ],
+          { session },
+        );
+        return created;
       });
       res.status(201).json({ success: true, data: program });
     } catch (err) {

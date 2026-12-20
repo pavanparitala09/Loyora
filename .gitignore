@@ -2,37 +2,72 @@
 node_modules/
 **/node_modules/
 
-# Build & TypeScript incremental outputs
+# Build, cache & TypeScript incremental outputs
 dist/
 build/
 **/dist/
 **/build/
 *.tsbuildinfo
 **/*.tsbuildinfo
+.cache/
+**/.cache/
+.eslintcache
+.turbo/
+.vercel/
+.vite/
+**/.vite/
+.vite-temp/
+**/.vite-temp/
+.vitest/
+**/.vitest/
 
-# Environment variables & local credentials (keep template)
+# Environment variables, secrets & local credentials (keep template)
 .env
+**/.env
 .env.*
+**/.env.*
 !.env.example
+!**/.env.example
+*.local
+secrets/
+**/secrets/
 *.p12
 *.pem
 *.key
 *.crt
 *.cer
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*service-account*.json
+*credentials*.json
+*client_secret*.json
+firebase-adminsdk*.json
 
-# Vite / Vitest / Playwright caches & test artifacts
-.vite/
-**/.vite/
-.vitest/
+# Testing, coverage & Playwright artifacts
 coverage/
 playwright-report/
 test-results/
 blob-report/
 playwright/.cache/
+junit*.xml
 
-# Runtime user uploads & temp files
-server/uploads/
+# Runtime user uploads, database dumps & temp files
 uploads/
+**/uploads/
+private-uploads/
+**/private-uploads/
+server/uploads/
+server/private-uploads/
+.mongo-data/
+data/db/
+dump/
+*.dump
+*.bak
+*.orig
+*.rej
+*.tmp
 tmp/
 temp/
 

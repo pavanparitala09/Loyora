@@ -116,20 +116,28 @@ export function DesignRequestPage() {
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <Input
-              label="Your shop’s name"
+              label="Your shop’s name *"
+              required
+              minLength={2}
+              maxLength={100}
               placeholder="Northside Barbers"
               {...register('shopName')}
               error={errors.shopName?.message}
             />
             <Input
-              label="Your name"
+              label="Your name *"
+              required
+              minLength={2}
+              maxLength={80}
               placeholder="Alex Morgan"
               {...register('ownerName')}
               error={errors.ownerName?.message}
             />
             <Input
-              label="Email"
+              label="Email *"
               type="email"
+              required
+              maxLength={120}
               placeholder="you@shop.com"
               hint="We send the design here."
               {...register('email')}

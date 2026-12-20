@@ -222,3 +222,54 @@
   color: var(--mk-ink);
   border-color: var(--mk-lime);
 }
+
+/* Reference Stamp Count Slider (4 to 15) */
+.fv-stamp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+.fv-stamp-slider:focus-visible {
+  outline: 3px solid #111111;
+  outline-offset: 6px;
+}
+
+.fv-stamp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #B8F000;
+  border: 2.5px solid #111111;
+  box-shadow: 0 2px 8px rgba(17, 17, 17, 0.18);
+  cursor: grab;
+  transition: transform 140ms ease;
+}
+
+.fv-stamp-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+}
+
+.fv-stamp-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.12);
+}
+
+.fv-stamp-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #B8F000;
+  border: 2.5px solid #111111;
+  box-shadow: 0 2px 8px rgba(17, 17, 17, 0.18);
+  cursor: grab;
+  transition: transform 140ms ease;
+}
+
+.fv-stamp-slider::-moz-range-thumb:hover {
+  transform: scale(1.08);
+}

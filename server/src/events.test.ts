@@ -1,11 +1,13 @@
 import request from 'supertest';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { createTestOwnerWithBusiness } from './testHelpers.js';
 
 describe('Events, Universal QR, Notifications & Audited Adjustments Suite', () => {
-  let mongod: MongoMemoryServer;
+  let replSet: MongoMemoryReplSet;
   const app = createApp();
 
   let ownerToken = '';
@@ -18,25 +20,29 @@ describe('Events, Universal QR, Notifications & Audited Adjustments Suite', () =
   let customerPublicToken = '';
 
   beforeAll(async () => {
-    mongod = await MongoMemoryServer.create();
-    await connectDatabase(mongod.getUri());
+    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    await connectDatabase(replSet.getUri());
+    await Promise.all(
+      Object.values(mongoose.models).map((m) => m.createCollection().catch(() => {})),
+    );
+    await Promise.all(
+      Object.values(mongoose.models).map((m) => m.init().catch(() => {})),
+    );
 
-    const reg = await request(app).post('/api/auth/register').send({
+    const seeded = await createTestOwnerWithBusiness({
       name: 'Elena Owner',
       email: 'elena@eventcafe.test',
-      password: 'Password123!',
       businessName: 'Event Roast Cafe',
       category: 'cafe',
     });
-    expect(reg.status).toBe(201);
-    ownerToken = reg.body.data.accessToken;
-    businessId = reg.body.data.business.id;
-    businessSlug = reg.body.data.business.slug;
+    ownerToken = seeded.accessToken;
+    businessId = seeded.business._id.toString();
+    businessSlug = seeded.business.slug;
   });
 
   afterAll(async () => {
     await disconnectDatabase();
-    if (mongod) await mongod.stop();
+    if (replSet) await replSet.stop();
   });
 
   it('creates an active Event with Bonus Stack reward & QR code, and resolves it via /qr/resolve', async () => {
@@ -82,6 +88,7 @@ describe('Events, Universal QR, Notifications & Audited Adjustments Suite', () =
       .post(`/api/events/public/${eventQrToken}/checkin`)
       .send({
         firstName: 'Marcus',
+        whatsapp: '9876543001',
         email: 'marcus@guest.test',
         privacyConsent: true,
         enrollIfMissing: true,
@@ -116,7 +123,7 @@ describe('Events, Universal QR, Notifications & Audited Adjustments Suite', () =
     // Returning ("old") customer who already has a regular card gets a BRAND-NEW separate Event Card
     const oldCustRes = await request(app)
       .post(`/api/customers/public/join/${businessSlug}`)
-      .send({ firstName: 'RegularRoy', email: 'roy@old.test', privacyConsent: true });
+      .send({ firstName: 'RegularRoy', whatsapp: '9876543002', email: 'roy@old.test', privacyConsent: true });
     expect(oldCustRes.status).toBe(201);
     const oldCardId = oldCustRes.body.data.card._id;
     const oldCardToken = oldCustRes.body.data.card.publicToken;
@@ -125,6 +132,7 @@ describe('Events, Universal QR, Notifications & Audited Adjustments Suite', () =
       .post(`/api/events/public/${eventQrToken}/checkin`)
       .send({
         firstName: 'RegularRoy',
+        whatsapp: '9876543002',
         email: 'roy@old.test',
         privacyConsent: true,
         enrollIfMissing: true,
@@ -161,6 +169,7 @@ describe('Events, Universal QR, Notifications & Audited Adjustments Suite', () =
       .post(`/api/events/public/${eventQrToken}/checkin`)
       .send({
         firstName: 'SecondGuest',
+        whatsapp: '9876543003',
         email: 'second@guest.test',
         privacyConsent: true,
       });

@@ -642,15 +642,40 @@ export function CardDesignerPage({
 
             {cardType === 'stamp' && (
               <div className="space-y-3">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input
-                    label="Number of Stamps"
-                    type="number"
+                <div className="space-y-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-[#5F5F59]">
+                      Stamps to fill card (2–20)
+                    </label>
+                    <span className="font-display text-2xl font-black text-[#111111] tabular-nums">
+                      {totalStamps} <span className="text-xs font-medium text-[#5F5F59]">stamps</span>
+                    </span>
+                  </div>
+                  <input
+                    type="range"
                     min={2}
                     max={20}
+                    step={1}
+                    aria-label="Stamps to fill card"
                     value={totalStamps}
                     onChange={(e) => setTotalStamps(Number(e.target.value))}
+                    className="fv-stamp-slider w-full"
+                    style={{
+                      background: `linear-gradient(to right, #111111 ${((totalStamps - 2) / (20 - 2)) * 100}%, #E3E3DD ${((totalStamps - 2) / (20 - 2)) * 100}%)`,
+                    }}
                   />
+                  <div className="flex items-center justify-between px-0.5 text-[11px]">
+                    {[2, 4, 6, 8, 10, 12, 15, 18, 20].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setTotalStamps(num)}
+                        className={totalStamps === num ? 'font-extrabold text-[#111111]' : 'text-[#5F5F59]'}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                  </div>
                   <Input
                     label="Reward Name"
                     value={rewardName}

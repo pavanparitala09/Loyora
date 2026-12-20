@@ -39,6 +39,11 @@ export interface IBusiness extends Document {
   };
   onboardingCompleted: boolean;
   isActive: boolean;
+  status: 'active' | 'suspended';
+  suspendedReason?: string;
+  suspendedAt?: Date;
+  reactivatedReason?: string;
+  reactivatedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -95,6 +100,16 @@ const businessSchema = new Schema<IBusiness>(
     },
     onboardingCompleted: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
+    status: {
+      type: String,
+      enum: ['active', 'suspended'],
+      default: 'active',
+      index: true,
+    },
+    suspendedReason: { type: String, default: '' },
+    suspendedAt: { type: Date },
+    reactivatedReason: { type: String, default: '' },
+    reactivatedAt: { type: Date },
   },
   { timestamps: true },
 );

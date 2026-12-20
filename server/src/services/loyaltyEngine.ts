@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import {
   Business,
   Customer,
@@ -14,7 +14,8 @@ import {
   type ILoyaltyProgram,
 } from '../models/index.js';
 import { billingService } from './billingService.js';
-import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors.js';
+import { AppError, BadRequestError, ConflictError, NotFoundError } from '../utils/errors.js';
+import { runInTransaction } from '../utils/transaction.js';
 
 export interface ProcessVisitParams {
   businessId: Types.ObjectId;
@@ -33,16 +34,77 @@ function makeCode(prefix: string): string {
   return `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
+async function awardReferralStampAtomically(params: {
+  businessId: Types.ObjectId;
+  cardId: Types.ObjectId;
+  note: string;
+}): Promise<boolean> {
+  try {
+    return await runInTransaction(async (session) => {
+      await billingService.consumeStampAllowance(params.businessId, 1, session);
+      const updated = await LoyaltyCard.findByIdAndUpdate(
+        params.cardId,
+        { $inc: { currentStamps: 1, lifetimeStamps: 1 } },
+        { new: true, session },
+      );
+      if (!updated) {
+        throw new NotFoundError('Referral target card not found');
+      }
+      await StampTransaction.create(
+        [
+          {
+            businessId: params.businessId,
+            programId: updated.programId,
+            customerId: updated.customerId,
+            cardId: updated._id,
+            delta: 1,
+            balanceAfter: updated.currentStamps,
+            type: 'bonus_referral',
+            note: params.note,
+          },
+        ],
+        { session },
+      );
+      return true;
+    });
+  } catch (err) {
+    if (
+      err instanceof AppError &&
+      (err.code === 'ALLOWANCE_EXCEEDED' || err.code === 'BUSINESS_SUSPENDED')
+    ) {
+      return false;
+    }
+    throw err;
+  }
+}
+
 async function checkAndApplyReferralReward(
   businessId: Types.ObjectId,
   customerId: Types.ObjectId,
 ) {
-  const referral = await Referral.findOne({
-    businessId,
-    referredCustomerId: customerId,
-    status: 'pending',
-  });
+  // Atomically claim the pending referral so concurrent visits can NEVER double-reward
+  const referral = await Referral.findOneAndUpdate(
+    {
+      businessId,
+      referredCustomerId: customerId,
+      status: 'pending',
+    },
+    {
+      $set: {
+        status: 'qualified',
+        qualifiedAt: new Date(),
+      },
+    },
+    { new: true },
+  );
   if (!referral) return;
+
+  // Prevent self-referral defensively
+  if (referral.referrerCustomerId.equals(referral.referredCustomerId)) {
+    referral.status = 'capped';
+    await referral.save();
+    return;
+  }
 
   // Enforce max 20 rewarded referrals per referrer
   const rewardedCount = await Referral.countDocuments({
@@ -56,35 +118,28 @@ async function checkAndApplyReferralReward(
     return;
   }
 
-  const referrerCard = await LoyaltyCard.findOne({
-    businessId,
-    customerId: referral.referrerCustomerId,
-    status: 'active',
-  });
-  const referredCard = await LoyaltyCard.findOne({
-    businessId,
-    customerId: referral.referredCustomerId,
-    status: 'active',
-  });
+  const [referrerCard, referredCard] = await Promise.all([
+    LoyaltyCard.findOne({
+      businessId,
+      customerId: referral.referrerCustomerId,
+      status: 'active',
+    }),
+    LoyaltyCard.findOne({
+      businessId,
+      customerId: referral.referredCustomerId,
+      status: 'active',
+    }),
+  ]);
+
+  let referrerApplied = false;
+  let referredApplied = false;
 
   if (referrerCard && referrerCard.cardType === 'stamp') {
-    const updated = await LoyaltyCard.findByIdAndUpdate(
-      referrerCard._id,
-      { $inc: { currentStamps: 1, lifetimeStamps: 1 } },
-      { new: true },
-    );
-    if (updated) {
-      await StampTransaction.create({
-        businessId,
-        programId: updated.programId,
-        customerId: updated.customerId,
-        cardId: updated._id,
-        delta: 1,
-        balanceAfter: updated.currentStamps,
-        type: 'bonus_referral',
-        note: 'Referral reward: invited friend completed first qualifying visit',
-      });
-    }
+    referrerApplied = await awardReferralStampAtomically({
+      businessId,
+      cardId: referrerCard._id,
+      note: 'Referral reward: invited friend completed first qualifying visit',
+    });
   } else if (referrerCard && referrerCard.cardType === 'points') {
     const updated = await LoyaltyCard.findByIdAndUpdate(
       referrerCard._id,
@@ -103,33 +158,21 @@ async function checkAndApplyReferralReward(
         type: 'bonus',
         note: 'Referral bonus points',
       });
+      referrerApplied = true;
     }
   }
 
   if (referredCard && referredCard.cardType === 'stamp') {
-    const updated = await LoyaltyCard.findByIdAndUpdate(
-      referredCard._id,
-      { $inc: { currentStamps: 1, lifetimeStamps: 1 } },
-      { new: true },
-    );
-    if (updated) {
-      await StampTransaction.create({
-        businessId,
-        programId: updated.programId,
-        customerId: updated.customerId,
-        cardId: updated._id,
-        delta: 1,
-        balanceAfter: updated.currentStamps,
-        type: 'bonus_referral',
-        note: 'Welcome referral bonus stamp',
-      });
-    }
+    referredApplied = await awardReferralStampAtomically({
+      businessId,
+      cardId: referredCard._id,
+      note: 'Welcome referral bonus stamp',
+    });
   }
 
-  referral.status = 'rewarded';
-  referral.referrerRewardApplied = true;
-  referral.referredRewardApplied = true;
-  referral.qualifiedAt = new Date();
+  referral.referrerRewardApplied = referrerApplied;
+  referral.referredRewardApplied = referredApplied;
+  referral.status = referrerApplied || referredApplied ? 'rewarded' : 'capped';
   await referral.save();
 }
 
@@ -178,85 +221,148 @@ export const loyaltyEngine = {
 
     const appliedStamps = Math.max(1, Math.min(10, Math.floor(stampCount)));
 
-    // Enforce billing stamp/visit allowance atomically
-    await billingService.consumeStampAllowance(businessId, program.cardType === 'stamp' ? appliedStamps : 1);
-
-    const visit = await Visit.create({
-      businessId,
-      locationId: locationId ?? card.locationId,
-      programId: program._id,
-      customerId: card.customerId,
-      cardId: card._id,
-      staffId,
-      qrTokenId,
-      ...(idempotencyKey ? { idempotencyKey } : {}),
-      amountSpentCents,
-      source,
-    });
-
-    // Update customer visit metrics & segmentation
-    const customer = await Customer.findOne({ _id: card.customerId, businessId });
+    let visit!: import('../models/index.js').IVisit;
     let totalVisits = 1;
-    let recovered = false;
-    if (customer) {
-      const prevVisit = customer.lastVisitAt;
-      totalVisits = customer.totalVisits + 1;
-      let avgInterval = customer.averageVisitIntervalDays;
-      if (prevVisit) {
-        const days = Math.max(0.5, (Date.now() - prevVisit.getTime()) / (24 * 60 * 60 * 1000));
-        avgInterval = avgInterval ? (avgInterval * 0.7 + days * 0.3) : days;
-        if (days > (avgInterval * 2) && customer.segment === 'lapsed') {
-          recovered = true;
-        }
-      }
-
-      const business = await Business.findById(businessId);
-      const ticketCents = amountSpentCents > 0 ? amountSpentCents : (business?.averageTicketCents ?? 1200);
-
-      customer.totalVisits = totalVisits;
-      customer.totalSpentCents += amountSpentCents;
-      customer.averageVisitIntervalDays = avgInterval;
-      customer.lastVisitAt = new Date();
-      customer.segment = totalVisits >= 3 ? 'regular' : 'new';
-      if (recovered) {
-        customer.recoveredFromWinBack = true;
-        customer.recoveredRevenueCents += ticketCents;
-      }
-      await customer.save();
-    }
-
-    // Dispatch card-type specific atomic mutation
     let outcome: Record<string, unknown> = {};
-    switch (program.cardType) {
-      case 'stamp':
-        outcome = await this.applyStampVisit(card, program, visit._id, staffId, appliedStamps);
-        break;
-      case 'spin_to_win':
-        outcome = await this.applySpinVisit(card, program, staffId);
-        break;
-      case 'points':
-        outcome = await this.applyPointsVisit(card, program, amountSpentCents, staffId);
-        break;
-      case 'levels':
-        outcome = await this.applyLevelsVisit(card, program, totalVisits);
-        break;
-      case 'prepaid':
-        if (amountSpentCents > 0) {
-          outcome = await this.deductPrepaid(card._id, businessId, amountSpentCents, staffId);
-        } else {
-          await LoyaltyCard.updateOne({ _id: card._id }, { $set: { lastActivityAt: new Date() } });
-          outcome = { cardType: 'prepaid', balanceCents: card.prepaidBalanceCents };
+
+    if (program.cardType === 'stamp') {
+      // CR-10: Commit allowance debit, visit, customer metrics, card mutation, and ledger atomically
+      const txRes = await runInTransaction(async (session) => {
+        await billingService.consumeStampAllowance(businessId, appliedStamps, session);
+
+        const [createdVisit] = await Visit.create(
+          [
+            {
+              businessId,
+              locationId: locationId ?? card.locationId,
+              programId: program._id,
+              customerId: card.customerId,
+              cardId: card._id,
+              staffId,
+              qrTokenId,
+              ...(idempotencyKey ? { idempotencyKey } : {}),
+              amountSpentCents,
+              source,
+            },
+          ],
+          { session },
+        );
+
+        const customer = await Customer.findOne({ _id: card.customerId, businessId }).session(session);
+        let nextTotalVisits = 1;
+        let recovered = false;
+        if (customer) {
+          const prevVisit = customer.lastVisitAt;
+          nextTotalVisits = customer.totalVisits + 1;
+          let avgInterval = customer.averageVisitIntervalDays;
+          if (prevVisit) {
+            const days = Math.max(0.5, (Date.now() - prevVisit.getTime()) / (24 * 60 * 60 * 1000));
+            avgInterval = avgInterval ? (avgInterval * 0.7 + days * 0.3) : days;
+            if (days > (avgInterval * 2) && customer.segment === 'lapsed') {
+              recovered = true;
+            }
+          }
+          const business = await Business.findById(businessId).session(session);
+          const ticketCents =
+            amountSpentCents > 0 ? amountSpentCents : (business?.averageTicketCents ?? 1200);
+          customer.totalVisits = nextTotalVisits;
+          customer.totalSpentCents += amountSpentCents;
+          customer.averageVisitIntervalDays = avgInterval;
+          customer.lastVisitAt = new Date();
+          customer.segment = nextTotalVisits >= 3 ? 'regular' : 'new';
+          if (recovered) {
+            customer.recoveredFromWinBack = true;
+            customer.recoveredRevenueCents += ticketCents;
+          }
+          await customer.save({ session });
         }
-        break;
-      case 'membership':
-        outcome = await this.deductMembershipVisit(card, program, staffId);
-        break;
-      case 'visit_pack':
-        outcome = await this.deductVisitPack(card, staffId);
-        break;
-      case 'coupon':
-        outcome = await this.redeemCoupon(card, program, staffId);
-        break;
+
+        const stampOutcome = await this.applyStampVisit(
+          card,
+          program,
+          createdVisit._id,
+          staffId,
+          appliedStamps,
+          session,
+        );
+        return { createdVisit, nextTotalVisits, stampOutcome };
+      });
+
+      visit = txRes.createdVisit;
+      totalVisits = txRes.nextTotalVisits;
+      outcome = txRes.stampOutcome;
+    } else {
+      await billingService.consumeStampAllowance(businessId, 1);
+
+      visit = await Visit.create({
+        businessId,
+        locationId: locationId ?? card.locationId,
+        programId: program._id,
+        customerId: card.customerId,
+        cardId: card._id,
+        staffId,
+        qrTokenId,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+        amountSpentCents,
+        source,
+      });
+
+      const customer = await Customer.findOne({ _id: card.customerId, businessId });
+      let recovered = false;
+      if (customer) {
+        const prevVisit = customer.lastVisitAt;
+        totalVisits = customer.totalVisits + 1;
+        let avgInterval = customer.averageVisitIntervalDays;
+        if (prevVisit) {
+          const days = Math.max(0.5, (Date.now() - prevVisit.getTime()) / (24 * 60 * 60 * 1000));
+          avgInterval = avgInterval ? (avgInterval * 0.7 + days * 0.3) : days;
+          if (days > (avgInterval * 2) && customer.segment === 'lapsed') {
+            recovered = true;
+          }
+        }
+        const business = await Business.findById(businessId);
+        const ticketCents =
+          amountSpentCents > 0 ? amountSpentCents : (business?.averageTicketCents ?? 1200);
+        customer.totalVisits = totalVisits;
+        customer.totalSpentCents += amountSpentCents;
+        customer.averageVisitIntervalDays = avgInterval;
+        customer.lastVisitAt = new Date();
+        customer.segment = totalVisits >= 3 ? 'regular' : 'new';
+        if (recovered) {
+          customer.recoveredFromWinBack = true;
+          customer.recoveredRevenueCents += ticketCents;
+        }
+        await customer.save();
+      }
+
+      switch (program.cardType) {
+        case 'spin_to_win':
+          outcome = await this.applySpinVisit(card, program, staffId);
+          break;
+        case 'points':
+          outcome = await this.applyPointsVisit(card, program, amountSpentCents, staffId);
+          break;
+        case 'levels':
+          outcome = await this.applyLevelsVisit(card, program, totalVisits);
+          break;
+        case 'prepaid':
+          if (amountSpentCents > 0) {
+            outcome = await this.deductPrepaid(card._id, businessId, amountSpentCents, staffId);
+          } else {
+            await LoyaltyCard.updateOne({ _id: card._id }, { $set: { lastActivityAt: new Date() } });
+            outcome = { cardType: 'prepaid', balanceCents: card.prepaidBalanceCents };
+          }
+          break;
+        case 'membership':
+          outcome = await this.deductMembershipVisit(card, program, staffId);
+          break;
+        case 'visit_pack':
+          outcome = await this.deductVisitPack(card, staffId);
+          break;
+        case 'coupon':
+          outcome = await this.redeemCoupon(card, program, staffId);
+          break;
+      }
     }
 
     if (totalVisits === 1) {
@@ -273,6 +379,7 @@ export const loyaltyEngine = {
     visitId: Types.ObjectId,
     staffId?: Types.ObjectId,
     stampCount = 1,
+    session?: ClientSession,
   ) {
     const cfg = program.stampConfig ?? {
       totalStamps: 8,
@@ -288,23 +395,28 @@ export const loyaltyEngine = {
         $inc: { currentStamps: stampCount, lifetimeStamps: stampCount },
         $set: { lastActivityAt: new Date() },
       },
-      { new: true },
+      { new: true, ...(session ? { session } : {}) },
     );
     if (!updated) throw new NotFoundError('Card not found');
 
-    await StampTransaction.create({
-      businessId: card.businessId,
-      locationId: card.locationId,
-      programId: program._id,
-      customerId: card.customerId,
-      cardId: card._id,
-      staffId,
-      visitId,
-      delta: stampCount,
-      balanceAfter: updated.currentStamps,
-      type: 'earn',
-      note: stampCount > 1 ? `Got a stamp, ${stampCount} at once` : undefined,
-    });
+    await StampTransaction.create(
+      [
+        {
+          businessId: card.businessId,
+          locationId: card.locationId,
+          programId: program._id,
+          customerId: card.customerId,
+          cardId: card._id,
+          staffId,
+          visitId,
+          delta: stampCount,
+          balanceAfter: updated.currentStamps,
+          type: 'earn',
+          note: stampCount > 1 ? `Got a stamp, ${stampCount} at once` : undefined,
+        },
+      ],
+      session ? { session } : undefined,
+    );
 
     let halfwayIssued: string | null = null;
     const halfwayTarget = Math.floor(cfg.totalStamps / 2);
@@ -316,31 +428,41 @@ export const loyaltyEngine = {
       const claimed = await LoyaltyCard.findOneAndUpdate(
         { _id: card._id, halfwayRewardClaimed: false },
         { $set: { halfwayRewardClaimed: true } },
-        { new: true },
+        { new: true, ...(session ? { session } : {}) },
       );
       if (claimed) {
         const rewardTitle = cfg.halfwayRewardName || 'Halfway Bonus Gift';
-        await RewardRedemption.create({
-          businessId: card.businessId,
-          programId: program._id,
-          customerId: card.customerId,
-          cardId: card._id,
-          staffId,
-          rewardTitle,
-          redemptionCode: makeCode('HW'),
-          status: 'issued',
-        });
-        await StampTransaction.create({
-          businessId: card.businessId,
-          programId: program._id,
-          customerId: card.customerId,
-          cardId: card._id,
-          staffId,
-          delta: 0,
-          balanceAfter: updated.currentStamps,
-          type: 'bonus_halfway',
-          note: `Halfway reward unlocked: ${rewardTitle}`,
-        });
+        await RewardRedemption.create(
+          [
+            {
+              businessId: card.businessId,
+              programId: program._id,
+              customerId: card.customerId,
+              cardId: card._id,
+              staffId,
+              rewardTitle,
+              redemptionCode: makeCode('HW'),
+              status: 'issued',
+            },
+          ],
+          session ? { session } : undefined,
+        );
+        await StampTransaction.create(
+          [
+            {
+              businessId: card.businessId,
+              programId: program._id,
+              customerId: card.customerId,
+              cardId: card._id,
+              staffId,
+              delta: 0,
+              balanceAfter: updated.currentStamps,
+              type: 'bonus_halfway',
+              note: `Halfway reward unlocked: ${rewardTitle}`,
+            },
+          ],
+          session ? { session } : undefined,
+        );
         halfwayIssued = rewardTitle;
       }
     }

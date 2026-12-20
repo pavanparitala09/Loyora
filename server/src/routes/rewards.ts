@@ -185,14 +185,24 @@ rewardsRouter.post(
   },
 );
 
-rewardsRouter.post('/redemptions/:id/fulfill', async (req, res, next) => {
+rewardsRouter.post('/redemptions/:id/fulfill', requireRole('owner', 'manager', 'staff'), async (req, res, next) => {
   try {
+    const existing = await RewardRedemption.findOne({
+      _id: req.params.id,
+      businessId: req.business!._id,
+    });
+    if (!existing) throw new NotFoundError('Pending reward redemption not found');
+    if (existing.status === 'redeemed') throw new ConflictError('This reward has already been redeemed.');
+    if (existing.expiresAt && new Date(existing.expiresAt) < new Date()) {
+      throw new BadRequestError('This reward voucher has expired.');
+    }
+
     const redemption = await RewardRedemption.findOneAndUpdate(
       { _id: req.params.id, businessId: req.business!._id, status: 'issued' },
       { $set: { status: 'redeemed', redeemedAt: new Date(), staffId: req.staffMembership?._id } },
       { new: true },
     );
-    if (!redemption) throw new NotFoundError('Pending reward redemption not found');
+    if (!redemption) throw new ConflictError('Reward was already redeemed');
     res.json({ success: true, data: redemption });
   } catch (err) {
     next(err);

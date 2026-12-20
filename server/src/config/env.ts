@@ -58,8 +58,19 @@ export const env = {
     serviceAccountEmail: process.env.GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL ?? '',
     privateKey: process.env.GOOGLE_WALLET_PRIVATE_KEY ?? '',
   },
+  adminEmail: (process.env.ADMIN_EMAIL ?? 'pavankumarparitala2580@gmail.com').trim().toLowerCase(),
+  googleOauth: {
+    clientId:
+      process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() ||
+      process.env.VITE_GOOGLE_CLIENT_ID?.trim() ||
+      '',
+    clientSecret: (process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? '').trim(),
+  },
   pricing: {
     freeStampLimit: intEnv('PLAN_FREE_STAMP_LIMIT', 100),
+    freeMaxCards: intEnv('PLAN_FREE_MAX_CARDS', 1),
+    threeMonthPriceInr: intEnv('PLAN_THREE_MONTH_PRICE_INR', 999),
+    twelveMonthPriceInr: intEnv('PLAN_TWELVE_MONTH_PRICE_INR', 2999),
     starterMonthlyCents: intEnv('PLAN_STARTER_MONTHLY_CENTS', 1500),
     starterAnnualCents: intEnv('PLAN_STARTER_ANNUAL_CENTS', 15000),
     unlimitedMonthlyCents: intEnv('PLAN_UNLIMITED_MONTHLY_CENTS', 2900),

@@ -30,6 +30,7 @@ export function OnboardingPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { isSubmitting },
   } = useForm<OnboardingForm>({
     defaultValues: {
@@ -45,20 +46,29 @@ export function OnboardingPage() {
     },
   });
 
+  function normalizePhoneDigits(raw: string): string {
+    return raw.replace(/\D/g, '');
+  }
+
   async function onSubmit(values: OnboardingForm) {
     setError(null);
+    const cleanPhone = normalizePhoneDigits(values.contactPhone ?? '');
+    if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
+      setError('Enter a valid 10-digit contact phone number (or leave it blank).');
+      return;
+    }
     try {
       await apiRequest('/businesses/onboarding', {
         method: 'POST',
         body: JSON.stringify({
-          name: values.name,
+          name: values.name.trim(),
           category: values.category,
-          address: values.address,
-          contactPhone: values.contactPhone,
-          websiteUrl: values.websiteUrl,
+          address: values.address.trim(),
+          contactPhone: cleanPhone,
+          websiteUrl: values.websiteUrl.trim(),
           timezone: values.timezone,
           averageTicketCents: Math.round((Number(values.averageTicketDollars) || 12) * 100),
-          googleReviewUrl: values.googleReviewUrl,
+          googleReviewUrl: values.googleReviewUrl.trim(),
           googleReviewThresholdVisits: Number(values.googleReviewThresholdVisits) || 3,
         }),
       });
@@ -80,7 +90,13 @@ export function OnboardingPage() {
 
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Shop Name *" required {...register('name')} />
+            <Input
+              label="Shop Name *"
+              required
+              minLength={2}
+              maxLength={100}
+              {...register('name')}
+            />
             <Select
               label="Category *"
               options={CATEGORY_PRESET_LIST.map((p) => ({ value: p.id, label: p.label }))}
@@ -91,13 +107,36 @@ export function OnboardingPage() {
           <Input
             label="Primary Shop Address *"
             required
+            minLength={2}
+            maxLength={240}
             placeholder="248 Mercer St, New York, NY"
             {...register('address')}
           />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Contact Phone" placeholder="+1 555-0192" {...register('contactPhone')} />
-            <Input label="Website URL" placeholder="https://yourshop.com" {...register('websiteUrl')} />
+            <Input
+              label="Contact Phone (Optional)"
+              type="tel"
+              inputMode="numeric"
+              minLength={10}
+              pattern="[0-9]{10}"
+              title="Enter a valid 10-digit mobile number"
+              placeholder="9876543210"
+              hint="10-digit mobile number"
+              {...register('contactPhone', {
+                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                  const normalized = normalizePhoneDigits(e.target.value);
+                  setValue('contactPhone', normalized, { shouldValidate: true, shouldDirty: true });
+                },
+              })}
+            />
+            <Input
+              label="Website URL (Optional)"
+              type="url"
+              maxLength={240}
+              placeholder="https://yourshop.com"
+              {...register('websiteUrl')}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

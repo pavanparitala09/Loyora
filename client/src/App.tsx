@@ -21,12 +21,22 @@ import { CustomerCardPage } from '@/pages/public/CustomerCardPage';
 import { EventCheckinPage } from '@/pages/public/EventCheckinPage';
 
 import { LoginPage } from '@/pages/auth/LoginPage';
+import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { SignupWizardPage } from '@/pages/auth/SignupWizardPage';
+import { SelectRolePage } from '@/pages/auth/SelectRolePage';
+import { AdminRoute } from '@/components/auth/AdminRoute';
+import { CustomerDashboardPage } from '@/pages/customer/CustomerDashboardPage';
+
+import { AdminOverviewPage } from '@/pages/admin/AdminOverviewPage';
+import { AdminBusinessesPage } from '@/pages/admin/AdminBusinessesPage';
+import { AdminBusinessDetailPage } from '@/pages/admin/AdminBusinessDetailPage';
+import { AdminRequestsPage } from '@/pages/admin/AdminRequestsPage';
 import {
-  ForgotPasswordPage,
-  ResetPasswordPage,
-  VerifyEmailPage,
-} from '@/pages/auth/AuthRecoveryPages';
+  AdminActivityLogsPage,
+  AdminPaymentsPage,
+  AdminSettingsPage,
+  AdminSubscriptionsPage,
+} from '@/pages/admin/AdminOtherPages';
 
 import { OnboardingPage } from '@/pages/dashboard/OnboardingPage';
 import { DashboardOverviewPage } from '@/pages/dashboard/DashboardOverviewPage';
@@ -67,12 +77,40 @@ export function App() {
         {/* Split-screen / Wizard Public Auth & Design Routes (no marketing navbar/footer) */}
         <Route path="/design" element={<DesignRequestPage />} />
         <Route path="/signup" element={<SignupWizardPage />} />
-        <Route path="/register" element={<SignupWizardPage />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/forgot" element={<ForgotPasswordPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/verify-email" element={<MarketingLayout><VerifyEmailPage /></MarketingLayout>} />
+        <Route path="/forgot" element={<Navigate to="/login" replace />} />
+        <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+        <Route path="/reset-password" element={<Navigate to="/login" replace />} />
+        <Route path="/verify-email" element={<Navigate to="/login" replace />} />
+
+        {/* First-time Google role selection & Customer Loyalty Dashboard */}
+        <Route
+          path="/select-role"
+          element={
+            <ProtectedRoute withDashboardLayout={false}>
+              <SelectRolePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/customer"
+          element={
+            <ProtectedRoute withDashboardLayout={false}>
+              <CustomerDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Dedicated Single-Admin Dashboard (Strictly restricted to server-designated super_admin) */}
+        <Route path="/admin" element={<AdminRoute><AdminOverviewPage /></AdminRoute>} />
+        <Route path="/admin/businesses" element={<AdminRoute><AdminBusinessesPage /></AdminRoute>} />
+        <Route path="/admin/businesses/:id" element={<AdminRoute><AdminBusinessDetailPage /></AdminRoute>} />
+        <Route path="/admin/requests" element={<AdminRoute><AdminRequestsPage /></AdminRoute>} />
+        <Route path="/admin/subscriptions" element={<AdminRoute><AdminSubscriptionsPage /></AdminRoute>} />
+        <Route path="/admin/payments" element={<AdminRoute><AdminPaymentsPage /></AdminRoute>} />
+        <Route path="/admin/logs" element={<AdminRoute><AdminActivityLogsPage /></AdminRoute>} />
+        <Route path="/admin/settings" element={<AdminRoute><AdminSettingsPage /></AdminRoute>} />
 
         {/* Public Customer Guest Onboarding, Card & Event Check-In */}
         <Route path="/join/:businessSlug" element={<CustomerJoinPage />} />

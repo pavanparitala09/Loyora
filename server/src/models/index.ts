@@ -22,3 +22,5 @@ export * from './DesignRequest.js';
 export * from './Event.js';
 export * from './EventCheckin.js';
 export * from './Notification.js';
+export * from './PremiumRequest.js';
+export * from './PlatformSettings.js';

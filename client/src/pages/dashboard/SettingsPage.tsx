@@ -77,17 +77,31 @@ export function SettingsPage() {
 
   async function saveBusiness(e: React.FormEvent) {
     e.preventDefault();
+    const cleanPhone = contactPhone.trim();
+    if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
+      setNotice({ ok: false, text: 'Enter a valid 10-digit contact phone number (or leave it blank).' });
+      return;
+    }
+    const cleanEmail = contactEmail.trim();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setNotice({ ok: false, text: 'Enter a valid contact email address.' });
+      return;
+    }
+    if (bizName.trim().length < 2) {
+      setNotice({ ok: false, text: 'Business name must be at least 2 characters.' });
+      return;
+    }
     setSaving(true);
     setNotice(null);
     try {
       await apiRequest('/businesses/current', {
         method: 'PATCH',
         body: JSON.stringify({
-          name: bizName,
+          name: bizName.trim(),
           description,
-          contactEmail,
-          contactPhone,
-          websiteUrl,
+          contactEmail: cleanEmail,
+          contactPhone: cleanPhone,
+          websiteUrl: websiteUrl.trim(),
           timezone,
           googleReviewUrl,
           googleReviewThresholdVisits: googleThreshold,
@@ -164,7 +178,10 @@ export function SettingsPage() {
           <form onSubmit={saveBusiness} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
-                label="Business Name"
+                label="Business Name *"
+                required
+                minLength={2}
+                maxLength={100}
                 value={bizName}
                 onChange={(e) => setBizName(e.target.value)}
               />
@@ -176,22 +193,35 @@ export function SettingsPage() {
             </div>
             <Textarea
               label="Business Description"
+              maxLength={500}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
             <div className="grid gap-4 sm:grid-cols-3">
               <Input
                 label="Contact Email"
+                type="email"
+                maxLength={120}
+                placeholder="shop@example.com"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
               />
               <Input
                 label="Contact Phone"
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                title="Enter a valid 10-digit mobile number"
+                placeholder="9876543210"
+                hint="10-digit mobile number"
                 value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
+                onChange={(e) => setContactPhone(e.target.value.replace(/\D/g, ''))}
               />
               <Input
                 label="Website URL"
+                type="url"
+                maxLength={240}
+                placeholder="https://yourshop.com"
                 value={websiteUrl}
                 onChange={(e) => setWebsiteUrl(e.target.value)}
               />
@@ -246,12 +276,6 @@ export function SettingsPage() {
             <Badge variant="primary">Role: {user?.role}</Badge>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link to="/forgot-password">
-              <Button variant="outline" size="sm">
-                <Lock className="h-3.5 w-3.5" />
-                Reset / Update Password
-              </Button>
-            </Link>
             <Link to="/dashboard/staff">
               <Button variant="outline" size="sm">
                 Manage Team & Roles →

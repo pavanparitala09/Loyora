@@ -23,9 +23,11 @@ import {
 } from '../models/index.js';
 import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
+import { billingService } from '../services/billingService.js';
 import { env } from '../config/env.js';
 import { randomToken } from '../utils/crypto.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors.js';
+import { runInTransaction } from '../utils/transaction.js';
 
 export const eventsRouter = Router();
 
@@ -124,9 +126,14 @@ eventsRouter.get('/public/:eventToken', async (req, res, next) => {
 
 const publicCheckinSchema = z.object({
   publicToken: z.string().trim().optional(),
-  email: z.string().trim().email().toLowerCase().optional().or(z.literal('')),
-  whatsapp: z.string().trim().max(30).optional().or(z.literal('')),
-  firstName: z.string().trim().max(60).optional(),
+  email: z.string().trim().email('Enter a valid email address').max(120).toLowerCase().optional().or(z.literal('')),
+  whatsapp: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^\d{10}$/.test(v), 'Enter a valid 10-digit WhatsApp number')
+    .optional()
+    .or(z.literal('')),
+  firstName: z.string().trim().max(100).optional(),
   privacyConsent: z.boolean().optional(),
   enrollIfMissing: z.boolean().optional().default(true),
   locationId: z.string().optional(),
@@ -211,8 +218,12 @@ eventsRouter.post(
         if (!body.enrollIfMissing) {
           throw new NotFoundError('Customer loyalty account not found');
         }
-        if (!body.firstName || body.firstName.trim().length < 1) {
-          throw new BadRequestError('Enter your first name to claim your event card');
+        if (!body.firstName || body.firstName.trim().length < 2) {
+          throw new BadRequestError('Enter your full name (at least 2 characters) to claim your event card');
+        }
+        const cleanPhone = (body.whatsapp ?? '').trim();
+        if (!/^\d{10}$/.test(cleanPhone)) {
+          throw new BadRequestError('Enter a valid 10-digit WhatsApp number to claim your event card');
         }
         if (!body.privacyConsent) {
           throw new BadRequestError('Please accept the privacy terms to receive your event card');
@@ -223,7 +234,7 @@ eventsRouter.post(
           locationId: event.locationIds[0],
           firstName: body.firstName.trim(),
           email: body.email || undefined,
-          whatsapp: body.whatsapp || undefined,
+          whatsapp: cleanPhone,
           privacyConsentAt: now,
           referralCode: randomToken(5).toUpperCase(),
         });
@@ -282,138 +293,188 @@ eventsRouter.post(
           const basePts = program.pointsConfig?.pointsPerVisit ?? 10;
           pointsAwarded = basePts * 2;
         } else {
-          // free_reward, discount_coupon, special_offer, custom -> issue redeemable voucher on the new card
+          rewardUnlocked = true;
+        }
+      }
+
+      // CR-10: Commit allowance debit, duplicate check-in guard, card, visit, ledger, and voucher atomically
+      const txResult = await runInTransaction(async (session) => {
+        if (stampsAwarded > 0) {
+          await billingService.consumeStampAllowance(business._id, stampsAwarded, session);
+        }
+
+        if (
+          event.rewardMode === 'other' &&
+          event.otherReward &&
+          event.otherReward.kind !== 'bonus_points' &&
+          event.otherReward.kind !== 'double_points'
+        ) {
           const redemptionCode = `EV-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-          const voucher = await RewardRedemption.create({
-            businessId: business._id,
-            locationId: event.locationIds[0],
-            programId: program._id,
-            customerId: customer._id,
-            cardId: newCardId,
-            rewardTitle: event.otherReward.title || event.name,
-            redemptionCode,
-            qrToken: `REWARD:${randomToken(12)}`,
-            status: 'issued',
-            expiresAt: event.endAt,
-          });
+          const [voucher] = await RewardRedemption.create(
+            [
+              {
+                businessId: business._id,
+                locationId: event.locationIds[0],
+                programId: program._id,
+                customerId: customer!._id,
+                cardId: newCardId,
+                rewardTitle: event.otherReward.title || event.name,
+                redemptionCode,
+                qrToken: `REWARD:${randomToken(12)}`,
+                status: 'issued',
+                expiresAt: event.endAt,
+              },
+            ],
+            { session },
+          );
           rewardRedemptionId = voucher._id;
-          rewardUnlocked = true;
         }
-      }
 
-      // Create unique check-in record FIRST so concurrent requests collide safely
-      let checkin;
-      try {
-        checkin = await EventCheckin.create({
-          businessId: business._id,
-          eventId: event._id,
-          locationId: body.locationId ? new mongoose.Types.ObjectId(body.locationId) : event.locationIds[0],
-          programId: program._id,
-          customerId: customer._id,
-          cardId: newCardId,
-          isNewCustomer,
-          rewardMode: event.rewardMode,
-          stampsAwarded,
-          pointsAwarded,
-          rewardSummary,
-          rewardRedemptionId,
-          attemptNumber,
-          checkedInAt: now,
-        });
-      } catch (err) {
-        if ((err as { code?: number }).code === 11000) {
-          throw new ConflictError('Duplicate event check-in blocked');
+        // Create unique check-in record inside transaction so duplicates abort EVERYTHING
+        let checkinDoc;
+        try {
+          const [createdCheckin] = await EventCheckin.create(
+            [
+              {
+                businessId: business._id,
+                eventId: event._id,
+                locationId: body.locationId
+                  ? new mongoose.Types.ObjectId(body.locationId)
+                  : event.locationIds[0],
+                programId: program._id,
+                customerId: customer!._id,
+                cardId: newCardId,
+                isNewCustomer,
+                rewardMode: event.rewardMode,
+                stampsAwarded,
+                pointsAwarded,
+                rewardSummary,
+                rewardRedemptionId,
+                attemptNumber,
+                checkedInAt: now,
+              },
+            ],
+            { session },
+          );
+          checkinDoc = createdCheckin;
+        } catch (err) {
+          if ((err as { code?: number }).code === 11000) {
+            throw new ConflictError('Duplicate event check-in blocked');
+          }
+          throw err;
         }
-        throw err;
-      }
 
-      // Create the independent Event Card with pre-loaded event stamps/points
-      const card = await LoyaltyCard.create({
-        _id: newCardId,
-        businessId: business._id,
-        locationId: event.locationIds[0],
-        programId: program._id,
-        customerId: customer._id,
-        cardType: program.cardType,
-        publicToken: randomToken(16),
-        serialNumber: `FV-${randomToken(6).toUpperCase()}`,
-        lastActivityAt: now,
-      });
+        const [createdCard] = await LoyaltyCard.create(
+          [
+            {
+              _id: newCardId,
+              businessId: business._id,
+              locationId: event.locationIds[0],
+              programId: program._id,
+              customerId: customer!._id,
+              cardType: program.cardType,
+              publicToken: randomToken(16),
+              serialNumber: `FV-${randomToken(6).toUpperCase()}`,
+              lastActivityAt: now,
+            },
+          ],
+          { session },
+        );
 
-      // Record visit
-      const visit = await Visit.create({
-        businessId: business._id,
-        locationId: checkin.locationId,
-        programId: program._id,
-        customerId: customer._id,
-        cardId: card._id,
-        source: 'counter_qr',
-        amountSpentCents: 0,
-      });
+        const [createdVisit] = await Visit.create(
+          [
+            {
+              businessId: business._id,
+              locationId: checkinDoc.locationId,
+              programId: program._id,
+              customerId: customer!._id,
+              cardId: createdCard._id,
+              source: 'counter_qr',
+              amountSpentCents: 0,
+            },
+          ],
+          { session },
+        );
 
-      // Apply stamps or points to loyalty card
-      if (stampsAwarded > 0) {
-        const target = program.stampConfig?.totalStamps ?? 8;
-        card.currentStamps += stampsAwarded;
-        card.lifetimeStamps += stampsAwarded;
-        if (card.currentStamps >= target) {
-          rewardUnlocked = true;
+        if (stampsAwarded > 0) {
+          const target = program.stampConfig?.totalStamps ?? 8;
+          createdCard.currentStamps += stampsAwarded;
+          createdCard.lifetimeStamps += stampsAwarded;
+          if (createdCard.currentStamps >= target) {
+            rewardUnlocked = true;
+          }
+          await StampTransaction.create(
+            [
+              {
+                businessId: business._id,
+                locationId: checkinDoc.locationId,
+                programId: program._id,
+                customerId: customer!._id,
+                cardId: createdCard._id,
+                visitId: createdVisit._id,
+                eventId: event._id,
+                delta: stampsAwarded,
+                balanceAfter: createdCard.currentStamps,
+                type: 'event_bonus',
+                note: `Event check-in: ${event.name}`,
+              },
+            ],
+            { session },
+          );
         }
-        await StampTransaction.create({
-          businessId: business._id,
-          locationId: checkin.locationId,
-          programId: program._id,
-          customerId: customer._id,
-          cardId: card._id,
-          visitId: visit._id,
-          eventId: event._id,
-          delta: stampsAwarded,
-          balanceAfter: card.currentStamps,
-          type: 'event_bonus',
-          note: `Event check-in: ${event.name}`,
-        });
-      }
 
-      if (pointsAwarded > 0) {
-        card.pointsBalance += pointsAwarded;
-        card.lifetimePoints += pointsAwarded;
-        await PointTransaction.create({
-          businessId: business._id,
-          locationId: checkin.locationId,
-          programId: program._id,
-          customerId: customer._id,
-          cardId: card._id,
-          kind: 'points',
-          delta: pointsAwarded,
-          balanceAfter: card.pointsBalance,
-          type: 'bonus',
-          note: `Event check-in: ${event.name}`,
-        });
-      }
+        if (pointsAwarded > 0) {
+          createdCard.pointsBalance += pointsAwarded;
+          createdCard.lifetimePoints += pointsAwarded;
+          await PointTransaction.create(
+            [
+              {
+                businessId: business._id,
+                locationId: checkinDoc.locationId,
+                programId: program._id,
+                customerId: customer!._id,
+                cardId: createdCard._id,
+                kind: 'points',
+                delta: pointsAwarded,
+                balanceAfter: createdCard.pointsBalance,
+                type: 'bonus',
+                note: `Event check-in: ${event.name}`,
+              },
+            ],
+            { session },
+          );
+        }
 
-      card.lastActivityAt = now;
-      await card.save();
+        createdCard.lastActivityAt = now;
+        await createdCard.save({ session });
 
-      // Update customer visit counters & segment
-      customer.totalVisits += 1;
-      customer.lastVisitAt = now;
-      if (customer.totalVisits >= 3) customer.segment = 'regular';
-      await customer.save();
+        const txCustomer = await Customer.findById(customer!._id).session(session);
+        if (!txCustomer) {
+          throw new NotFoundError('Customer not found');
+        }
+        txCustomer.totalVisits += 1;
+        txCustomer.lastVisitAt = now;
+        if (txCustomer.totalVisits >= 3) txCustomer.segment = 'regular';
+        await txCustomer.save({ session });
 
-      // Atomically increment Event analytics counters
-      const updatedEvent = await Event.findByIdAndUpdate(
-        event._id,
-        {
-          $inc: {
-            participantsCount: 1,
-            newCustomersCount: isNewCustomer ? 1 : 0,
-            stampsAwardedTotal: stampsAwarded,
-            pointsAwardedTotal: pointsAwarded,
-            rewardsUnlockedTotal: rewardUnlocked ? 1 : 0,
+        const updatedEv = await Event.findByIdAndUpdate(
+          event._id,
+          {
+            $inc: {
+              participantsCount: 1,
+              newCustomersCount: isNewCustomer ? 1 : 0,
+              stampsAwardedTotal: stampsAwarded,
+              pointsAwardedTotal: pointsAwarded,
+              rewardsUnlockedTotal: rewardUnlocked ? 1 : 0,
+            },
           },
-        },
-        { new: true },
-      );
+          { new: true, session },
+        );
+
+        return { checkin: checkinDoc, card: createdCard, updatedEvent: updatedEv, customer: txCustomer };
+      });
+
+      const { checkin, card, updatedEvent, customer: savedCustomer } = txResult;
 
       // Emit owner & customer notifications
       await Notification.create([
@@ -421,14 +482,14 @@ eventsRouter.post(
           businessId: business._id,
           recipientType: 'owner',
           category: 'event_checkin',
-          title: `${customer.firstName} checked in to ${event.name}`,
+          title: `${savedCustomer.firstName} checked in to ${event.name}`,
           body: `Awarded ${stampsAwarded > 0 ? `${stampsAwarded} stamps` : pointsAwarded > 0 ? `${pointsAwarded} points` : rewardSummary}.`,
           linkUrl: `/dashboard/events/${event._id.toString()}`,
         },
         {
           businessId: business._id,
           recipientType: 'customer',
-          customerId: customer._id,
+          customerId: savedCustomer._id,
           category: 'event_checkin',
           title: `Event reward unlocked at ${business.name}!`,
           body: `Checked in to "${event.name}" — ${rewardSummary}.`,
@@ -454,7 +515,11 @@ eventsRouter.post(
         success: true,
         data: {
           checkin,
-          customer: { _id: customer._id, firstName: customer.firstName, totalVisits: customer.totalVisits },
+          customer: {
+            _id: savedCustomer._id,
+            firstName: savedCustomer.firstName,
+            totalVisits: savedCustomer.totalVisits,
+          },
           card: {
             _id: card._id,
             publicToken: card.publicToken,

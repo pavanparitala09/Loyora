@@ -31,7 +31,12 @@ const onboardingSchema = z.object({
     'custom',
   ]),
   address: z.string().trim().min(2).max(240),
-  contactPhone: z.string().trim().max(40).optional().default(''),
+  contactPhone: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^\d{10}$/.test(v), 'Enter a valid 10-digit mobile number')
+    .optional()
+    .default(''),
   websiteUrl: z.string().trim().max(240).optional().default(''),
   timezone: z.string().trim().default('America/New_York'),
   averageTicketCents: z.number().int().min(100).max(1000000).default(1200),
@@ -235,6 +240,28 @@ businessesRouter.patch(
       ] as const;
 
       const business = req.business!;
+      if (req.body.contactPhone !== undefined) {
+        const cleanPhone = String(req.body.contactPhone ?? '').trim();
+        if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
+          res.status(400).json({
+            success: false,
+            error: { message: 'Enter a valid 10-digit mobile number' },
+          });
+          return;
+        }
+        req.body.contactPhone = cleanPhone;
+      }
+      if (req.body.contactEmail !== undefined) {
+        const cleanEmail = String(req.body.contactEmail ?? '').trim().toLowerCase();
+        if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          res.status(400).json({
+            success: false,
+            error: { message: 'Enter a valid email address' },
+          });
+          return;
+        }
+        req.body.contactEmail = cleanEmail;
+      }
       for (const field of allowedFields) {
         if (req.body[field] !== undefined) {
           (business as unknown as Record<string, unknown>)[field] = req.body[field];

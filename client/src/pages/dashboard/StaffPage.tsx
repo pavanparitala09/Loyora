@@ -165,13 +165,31 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Create Staff Account">
         <form onSubmit={handleInvite} className="space-y-4">
-          <Input label="Staff Name *" required value={name} onChange={(e) => setName(e.target.value)} />
-          <Input label="Email *" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input
+            label="Staff Name *"
+            required
+            minLength={2}
+            maxLength={80}
+            placeholder="Jordan Lee"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Input
+            label="Email *"
+            type="email"
+            required
+            maxLength={120}
+            placeholder="staff@yourshop.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
           <Input
             label="Temporary Password *"
             type="password"
             minLength={8}
+            maxLength={128}
             required
+            hint="Minimum 8 characters"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

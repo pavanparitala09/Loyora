@@ -58,7 +58,7 @@ export const REFERENCE_NINE_CARDS: ReferenceCardSpec[] = [
     memberName: 'Ana R.',
     goodFor: 'Cafés, bakeries, barbers, salons',
     bullets: [
-      'Configurable stamp count from 4 to 16',
+      'Configurable stamp count from 4 to 15',
       'Optional gift at the halfway mark',
       'Resets automatically when redeemed',
     ],
@@ -442,7 +442,13 @@ export function WalletPassShowcaseCard({
                 isLg ? 'gap-2.5' : 'gap-2',
               )}
               style={{
-                gridTemplateColumns: `repeat(${totalStamps <= 6 ? totalStamps : 4}, minmax(0, 1fr))`,
+                gridTemplateColumns: `repeat(${
+                  totalStamps <= 6
+                    ? totalStamps
+                    : totalStamps <= 10 || totalStamps >= 13
+                      ? 5
+                      : Math.ceil(totalStamps / 2)
+                }, minmax(0, 1fr))`,
               }}
             >
               {Array.from({ length: totalStamps }).map((_, idx) => {

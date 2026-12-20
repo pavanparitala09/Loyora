@@ -29,6 +29,7 @@ import { qrRouter } from './routes/qr.js';
 import { designRequestsRouter } from './routes/designRequests.js';
 import { eventsRouter } from './routes/events.js';
 import { notificationsRouter } from './routes/notifications.js';
+import { adminRouter } from './routes/admin.js';
 import { queueService } from './services/queueService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -117,6 +118,7 @@ export function createApp() {
   app.use('/api/qr', qrRouter);
   app.use('/api/events', eventsRouter);
   app.use('/api/notifications', notificationsRouter);
+  app.use('/api/admin', adminRouter);
   app.use('/api/design-requests', designRequestsRouter);
 
   app.use(notFoundHandler);

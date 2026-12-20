@@ -1,14 +1,16 @@
-import crypto from 'node:crypto';
 import request from 'supertest';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
-import { Subscription } from './models/index.js';
+import { Subscription, User } from './models/index.js';
+import { createTestOwnerWithBusiness } from './testHelpers.js';
+import { signAccessToken } from './utils/crypto.js';
 
 describe('FourthVisit SaaS Full Integration Suite', () => {
-  let mongod: MongoMemoryServer;
+  let replSet: MongoMemoryReplSet;
   const app = createApp();
 
   let ownerAToken = '';
@@ -18,35 +20,50 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
   let ownerBToken = '';
   let businessBId = '';
 
+  let adminToken = '';
+
   beforeAll(async () => {
-    mongod = await MongoMemoryServer.create();
-    await connectDatabase(mongod.getUri());
+    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    await connectDatabase(replSet.getUri());
+    await Promise.all(
+      Object.values(mongoose.models).map((m) => m.createCollection().catch(() => {})),
+    );
+    await Promise.all(
+      Object.values(mongoose.models).map((m) => m.init().catch(() => {})),
+    );
+
+    const adminUser = await User.create({
+      name: 'Platform Admin',
+      email: env.adminEmail,
+      phone: '9876543200',
+      googleSub: 'vitest-admin-sub',
+      role: 'super_admin',
+      accountTypeSelected: true,
+      emailVerified: true,
+      isActive: true,
+    });
+    adminToken = signAccessToken({
+      sub: adminUser._id.toString(),
+      email: adminUser.email,
+      role: adminUser.role,
+    });
   });
 
   afterAll(async () => {
     await disconnectDatabase();
-    if (mongod) await mongod.stop();
+    if (replSet) await replSet.stop();
   });
 
-  it('registers Business A & Business B, verifies email, logs in, and completes onboarding', async () => {
-    const regA = await request(app).post('/api/auth/register').send({
+  it('provisions Business A & Business B via Google-auth test helper and completes onboarding', async () => {
+    const bizA = await createTestOwnerWithBusiness({
       name: 'Alice Owner',
       email: 'alice@nocturne.test',
-      password: 'Password123!',
       businessName: 'Nocturne Roasters',
       category: 'cafe',
     });
-    expect(regA.status).toBe(201);
-    expect(regA.body.data.accessToken).toBeTruthy();
-    ownerAToken = regA.body.data.accessToken;
-    businessAId = regA.body.data.business.id;
-    businessASlug = regA.body.data.business.slug;
-
-    const verifyRes = await request(app).post('/api/auth/verify-email').send({
-      token: regA.body.data.verificationTokenDev,
-    });
-    expect(verifyRes.status).toBe(200);
-    expect(verifyRes.body.data.emailVerified).toBe(true);
+    ownerAToken = bizA.accessToken;
+    businessAId = bizA.business._id.toString();
+    businessASlug = bizA.business.slug;
 
     const onboardRes = await request(app)
       .post('/api/businesses/onboarding')
@@ -56,6 +73,7 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
         name: 'Nocturne Roasters',
         category: 'cafe',
         address: '248 Mercer St',
+        contactPhone: '9876543211',
         timezone: 'UTC',
         averageTicketCents: 1500,
         googleReviewUrl: 'https://g.page/r/nocturne',
@@ -64,17 +82,15 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
     expect(onboardRes.status).toBe(200);
     expect(onboardRes.body.data.onboardingCompleted).toBe(true);
 
-    // Register Tenant B for isolation tests
-    const regB = await request(app).post('/api/auth/register').send({
+    // Provision Tenant B for isolation tests
+    const bizB = await createTestOwnerWithBusiness({
       name: 'Bob Owner',
       email: 'bob@crownblade.test',
-      password: 'Password123!',
       businessName: 'Crown Barber',
       category: 'barber',
     });
-    expect(regB.status).toBe(201);
-    ownerBToken = regB.body.data.accessToken;
-    businessBId = regB.body.data.business.id;
+    ownerBToken = bizB.accessToken;
+    businessBId = bizB.business._id.toString();
   });
 
   it('enforces strict tenant isolation between Business A and Business B', async () => {
@@ -99,6 +115,7 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
       .post(`/api/customers/public/join/${businessASlug}`)
       .send({
         firstName: 'Maya',
+        whatsapp: '9876543212',
         email: 'maya@guest.test',
         privacyConsent: true,
       });
@@ -201,6 +218,7 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
       .post(`/api/customers/public/join/${businessASlug}`)
       .send({
         firstName: 'Liam',
+        whatsapp: '9876543213',
         privacyConsent: true,
         referralCode,
       });
@@ -263,7 +281,7 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
       .post('/api/customers')
       .set('Authorization', `Bearer ${ownerAToken}`)
       .set('x-business-id', businessAId)
-      .send({ firstName: 'Temp Delete' });
+      .send({ firstName: 'Temp Delete', whatsapp: '9876543214' });
     expect(tempCustomer.status).toBe(201);
     const delCard = await request(app)
       .delete(
@@ -276,6 +294,20 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
   });
 
   it('implements all remaining 7 loyalty card types with atomic transactions', async () => {
+    // Upgrade Business A to Premium via admin approval so multiple loyalty cards are allowed
+    const upReq = await request(app)
+      .post('/api/billing/request-premium')
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .set('x-business-id', businessAId)
+      .send({ plan: 'twelve_month', paymentReference: 'UTRVITEST12M' });
+    expect(upReq.status).toBe(201);
+    const upApprove = await request(app)
+      .post(`/api/admin/premium-requests/${upReq.body.data._id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ adminNote: 'Vitest verified' });
+    expect(upApprove.status).toBe(200);
+
+    let phoneSeq = 9876543300;
     const createProgram = async (body: Record<string, unknown>) => {
       const res = await request(app)
         .post('/api/loyalty-programs')
@@ -298,7 +330,7 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
     const joinProgram = async (programId: string, firstName: string) => {
       const res = await request(app)
         .post(`/api/customers/public/join/${businessASlug}`)
-        .send({ firstName, privacyConsent: true, programId });
+        .send({ firstName, whatsapp: String(phoneSeq++), privacyConsent: true, programId });
       expect(res.status).toBe(201);
       return res.body.data.card as { _id: string; publicToken: string };
     };
@@ -457,7 +489,7 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
   });
 
   it('enforces staff RBAC permissions, campaigns, wallet sandbox, and billing limits', async () => {
-    // Create staff login
+    // Create staff member (Google-only auth: mint signed token for the created staff user)
     const staffRes = await request(app)
       .post('/api/staff')
       .set('Authorization', `Bearer ${ownerAToken}`)
@@ -470,18 +502,20 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
       });
     expect(staffRes.status).toBe(201);
 
-    const staffLogin = await request(app).post('/api/auth/login').send({
-      email: 'sam@nocturne.test',
-      password: 'StaffPassword123!',
+    const staffUser = await User.findOne({ email: 'sam@nocturne.test' });
+    expect(staffUser).toBeTruthy();
+    const staffToken = signAccessToken({
+      sub: staffUser!._id.toString(),
+      email: staffUser!.email,
+      role: staffUser!.role,
     });
-    const staffToken = staffLogin.body.data.accessToken;
 
-    // Staff cannot subscribe/change billing plan
+    // Staff cannot request/upgrade billing plan (owner-only)
     const forbiddenBilling = await request(app)
-      .post('/api/billing/subscribe')
+      .post('/api/billing/request-premium')
       .set('Authorization', `Bearer ${staffToken}`)
       .set('x-business-id', businessAId)
-      .send({ plan: 'unlimited', billingCycle: 'monthly' });
+      .send({ plan: 'three_month', paymentReference: 'STAFFILLEGAL1' });
     expect(forbiddenBilling.status).toBe(403);
 
     // Campaign creation & honest unsupported channel reporting
@@ -506,7 +540,7 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
     expect(walletCaps.status).toBe(200);
     expect(walletCaps.body.data.appleWallet.mode).toBe('sandbox');
 
-    // Billing free allowance enforcement + webhook verification
+    // Billing free allowance enforcement + admin approval workflow
     await Subscription.updateOne(
       { businessId: businessBId },
       { $set: { freeStampsUsed: 100, freeStampAllowance: 100 } },
@@ -514,7 +548,8 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
 
     const joinB = await request(app)
       .post('/api/customers/public/join/crown-barber')
-      .send({ firstName: 'Dan', privacyConsent: true });
+      .send({ firstName: 'Dan', whatsapp: '9876543999', privacyConsent: true });
+    expect(joinB.status).toBe(201);
     const cardBId = joinB.body.data.card._id;
 
     const blockedStamp = await request(app)
@@ -524,24 +559,19 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
       .send({ cardId: cardBId });
     expect(blockedStamp.status).toBe(402);
 
-    // Upgrade via signed payment webhook
-    const webhookBody = {
-      type: 'invoice.paid',
-      businessId: businessBId,
-      plan: 'unlimited',
-      billingCycle: 'monthly',
-      paymentId: 'pay_test_webhook_1',
-    };
-    const sig = crypto
-      .createHmac('sha256', env.stripeWebhookSecret || env.qrSigningSecret)
-      .update(JSON.stringify(webhookBody))
-      .digest('hex');
+    // Upgrade via owner request + admin verification approval
+    const prB = await request(app)
+      .post('/api/billing/request-premium')
+      .set('Authorization', `Bearer ${ownerBToken}`)
+      .set('x-business-id', businessBId)
+      .send({ plan: 'three_month', paymentReference: 'UTRVITESTB999' });
+    expect(prB.status).toBe(201);
 
-    const hookRes = await request(app)
-      .post('/api/billing/webhook')
-      .set('x-webhook-signature', sig)
-      .send(webhookBody);
-    expect(hookRes.status).toBe(200);
+    const approveB = await request(app)
+      .post(`/api/admin/premium-requests/${prB.body.data._id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ adminNote: 'Approved in Vitest' });
+    expect(approveB.status).toBe(200);
 
     // Existing customer data intact and stamping succeeds again!
     const unblockedStamp = await request(app)

@@ -8,6 +8,32 @@ import { randomToken } from '../utils/crypto.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOAD_DIR = path.resolve(__dirname, '../../../uploads');
+// Private directory NEVER served via express.static('/uploads')
+export const PRIVATE_PROOF_DIR = path.resolve(__dirname, '../../../private-uploads/payment-proofs');
+
+const ALLOWED_PROOF_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'application/pdf',
+]);
+
+const ALLOWED_PROOF_EXTS = new Set(['.png', '.jpg', '.jpeg', '.pdf']);
+
+export const paymentProofUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB max
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ALLOWED_PROOF_MIMES.has(file.mimetype) && ALLOWED_PROOF_EXTS.has(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only PNG, JPG, JPEG, or PDF payment proofs (max 5 MB) are allowed'));
+    }
+  },
+});
 
 export const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
@@ -103,5 +129,39 @@ export const storageService = {
       driver: 'local',
       key,
     };
+  },
+
+  async savePrivatePaymentProof(file: Express.Multer.File): Promise<{
+    key: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+  }> {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const safeExt = ALLOWED_PROOF_EXTS.has(ext) ? ext : '.bin';
+    const safeOriginal = path
+      .basename(file.originalname || `proof${safeExt}`)
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 120);
+    const key = `${Date.now()}-${randomToken(10)}${safeExt}`;
+
+    await fs.mkdir(PRIVATE_PROOF_DIR, { recursive: true });
+    await fs.writeFile(path.join(PRIVATE_PROOF_DIR, key), file.buffer);
+
+    return {
+      key,
+      fileName: safeOriginal,
+      mimeType: file.mimetype === 'image/jpg' ? 'image/jpeg' : file.mimetype,
+      sizeBytes: file.size,
+    };
+  },
+
+  resolvePrivateProofPath(key: string): string | null {
+    if (!key) return null;
+    const base = path.basename(key);
+    if (base !== key) return null;
+    const full = path.resolve(PRIVATE_PROOF_DIR, base);
+    if (!full.startsWith(PRIVATE_PROOF_DIR + path.sep)) return null;
+    return full;
   },
 };

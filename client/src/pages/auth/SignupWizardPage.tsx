@@ -13,6 +13,7 @@ import {
   type SelectedAddress,
 } from '@/components/marketing/AddressAutocompleteInput';
 import { Input } from '@/components/ui/Input';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { apiRequest } from '@/lib/api';
 import { useAuth, type AuthBusiness, type AuthUser } from '@/context/AuthContext';
 
@@ -185,6 +186,8 @@ export function SignupWizardPage() {
   const [goal, setGoal] = useState(GOAL_OPTIONS[0]);
   const [offer, setOffer] = useState(SHOP_KINDS[3].reward);
   const [validity, setValidity] = useState(VALIDITY_OPTIONS[2]);
+  const [stampCount, setStampCount] = useState(SHOP_KINDS[3].totalStamps);
+  const [hasCustomStamps, setHasCustomStamps] = useState(false);
   const [swatch, setSwatch] = useState(COLOR_SWATCHES[SHOP_KINDS[3].swatchIndex]);
   const [hasCustomColor, setHasCustomColor] = useState(false);
   const [hasCustomOffer, setHasCustomOffer] = useState(false);
@@ -194,10 +197,7 @@ export function SignupWizardPage() {
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | undefined>();
   const [nearbyMessage, setNearbyMessage] = useState(NEARBY_MESSAGES[0]);
 
-  const [email, setEmail] = useState('');
-  const [ownerName, setOwnerName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
-  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
@@ -239,16 +239,19 @@ export function SignupWizardPage() {
     logoText: (shopName || 'YB').slice(0, 2).toUpperCase(),
     logoUrl: logoPreview || undefined,
     footerLeftValue: offer || shopKind.reward || activeRefCard.footerLeftValue,
-    totalStamps: shopKind.totalStamps,
-    filledStamps: shopKind.filledStamps,
+    totalStamps: activeRefCard.slug === 'stamp' ? stampCount : shopKind.totalStamps,
+    filledStamps: Math.min(
+      shopKind.filledStamps,
+      (activeRefCard.slug === 'stamp' ? stampCount : shopKind.totalStamps) - 1,
+    ),
     stampIcon: shopKind.stampIcon,
     topRightValue:
       activeRefCard.slug === 'stamp'
-        ? `${shopKind.filledStamps}/${shopKind.totalStamps}`
+        ? `${Math.min(shopKind.filledStamps, stampCount - 1)}/${stampCount}`
         : activeRefCard.topRightValue,
     footerMidValue:
       activeRefCard.slug === 'stamp'
-        ? `${shopKind.totalStamps - shopKind.filledStamps} to go`
+        ? `${Math.max(0, stampCount - Math.min(shopKind.filledStamps, stampCount - 1))} to go`
         : activeRefCard.footerMidValue,
   };
 
@@ -261,6 +264,9 @@ export function SignupWizardPage() {
     }
     if (!hasCustomOffer) {
       setOffer(nextKind.reward);
+    }
+    if (!hasCustomStamps) {
+      setStampCount(nextKind.totalStamps);
     }
   }
 
@@ -328,34 +334,48 @@ export function SignupWizardPage() {
     setStep(2);
   }
 
-  async function handleFinish(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleGoogleFinish(credential: string) {
     setError(null);
     setSubmitting(true);
     try {
+      const cleanPhone = whatsapp.trim();
+      if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
+        setError('Please enter a valid 10-digit mobile number (or leave it blank).');
+        setSubmitting(false);
+        return;
+      }
       const effectiveShopName = shopName.trim() || 'My Loyalty Shop';
       const reg = await apiRequest<{
         accessToken: string;
         user: AuthUser;
-        business: AuthBusiness;
+        business: AuthBusiness | null;
         businesses: AuthBusiness[];
-      }>('/auth/register', {
+        redirectTo: string;
+      }>('/auth/google', {
         method: 'POST',
         body: JSON.stringify({
-          name: ownerName,
-          email,
-          password,
+          credential,
+          accountType: 'owner',
+          phone: cleanPhone || undefined,
           businessName: effectiveShopName,
           category: shopKind.category,
         }),
       });
       setSession(reg);
 
+      if (!reg.business) {
+        navigate(reg.redirectTo || '/dashboard', { replace: true });
+        return;
+      }
+
+      const businessId = reg.business.id;
+      const email = reg.user.email;
+
       await apiRequest('/businesses/onboarding', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${reg.accessToken}`,
-          'x-business-id': reg.business.id,
+          'x-business-id': businessId,
         },
         body: JSON.stringify({
           name: effectiveShopName,
@@ -372,7 +392,7 @@ export function SignupWizardPage() {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${reg.accessToken}`,
-            'x-business-id': reg.business.id,
+            'x-business-id': businessId,
           },
           body: JSON.stringify({
             name: `${effectiveShopName} Storefront`,
@@ -392,7 +412,7 @@ export function SignupWizardPage() {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${reg.accessToken}`,
-              'x-business-id': reg.business.id,
+              'x-business-id': businessId,
             },
             body: fd,
           });
@@ -407,7 +427,7 @@ export function SignupWizardPage() {
           method: 'PATCH',
           headers: {
             Authorization: `Bearer ${reg.accessToken}`,
-            'x-business-id': reg.business.id,
+            'x-business-id': businessId,
           },
           body: JSON.stringify({ logoUrl: resolvedLogoUrl }),
         }).catch(() => {});
@@ -430,7 +450,7 @@ export function SignupWizardPage() {
           contactInfo: email,
         },
         stampConfig: {
-          totalStamps: shopKind.totalStamps,
+          totalStamps: activeRefCard.slug === 'stamp' ? stampCount : shopKind.totalStamps,
           rewardName: offer || shopKind.reward,
           autoReset: true,
           halfwayRewardEnabled: false,
@@ -448,7 +468,7 @@ export function SignupWizardPage() {
       const existingPrograms = await apiRequest<Array<{ _id: string }>>('/loyalty-programs', {
         headers: {
           Authorization: `Bearer ${reg.accessToken}`,
-          'x-business-id': reg.business.id,
+          'x-business-id': businessId,
         },
       }).catch(() => []);
 
@@ -457,7 +477,7 @@ export function SignupWizardPage() {
           method: 'PATCH',
           headers: {
             Authorization: `Bearer ${reg.accessToken}`,
-            'x-business-id': reg.business.id,
+            'x-business-id': businessId,
           },
           body: JSON.stringify(programPayload),
         });
@@ -466,7 +486,7 @@ export function SignupWizardPage() {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${reg.accessToken}`,
-            'x-business-id': reg.business.id,
+            'x-business-id': businessId,
           },
           body: JSON.stringify(programPayload),
         });
@@ -725,17 +745,21 @@ export function SignupWizardPage() {
                 </p>
               </div>
               <Input
-                label="Business name"
+                label="Business name *"
+                required
+                minLength={2}
+                maxLength={100}
                 placeholder="Fade & Co Barbers"
                 value={shopName}
                 onChange={(e) => setShopName(e.target.value)}
               />
               <Input
                 label="PIN / Postal code (optional)"
+                maxLength={10}
                 placeholder="500081"
                 hint="Your shop’s 6-digit PIN or postal code."
                 value={pinCode}
-                onChange={(e) => setPinCode(e.target.value)}
+                onChange={(e) => setPinCode(e.target.value.replace(/[^a-zA-Z0-9 -]/g, '').slice(0, 10))}
               />
               <button
                 type="button"
@@ -824,8 +848,84 @@ export function SignupWizardPage() {
             </div>
           )}
 
-          {/* STEP 6: Validity */}
-          {step === 6 && (
+          {/* STEP 6: Stamp Count Slider (4 to 15, exact reference design) for Stamp Cards / Validity for others */}
+          {step === 6 && activeRefCard.slug === 'stamp' && (
+            <div className="max-w-lg space-y-6">
+              <div>
+                <h1 className="text-[32px] font-extrabold tracking-tight text-[#111111] sm:text-[36px]">
+                  How many stamps fill the card?
+                </h1>
+                <p className="mt-1.5 text-[15px] text-[#5F5F59]">
+                  One stamp a visit. Pick any number from 4 to 15.
+                </p>
+              </div>
+
+              <div className="flex items-baseline gap-2.5">
+                <span className="font-display text-[56px] font-black leading-none tracking-tight text-[#111111] tabular-nums">
+                  {stampCount}
+                </span>
+                <span className="text-[16px] font-medium text-[#5F5F59]">stamps</span>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                <input
+                  type="range"
+                  min={4}
+                  max={15}
+                  step={1}
+                  aria-label="Number of stamps to fill the card"
+                  value={stampCount}
+                  onChange={(e) => {
+                    setHasCustomStamps(true);
+                    setStampCount(Number(e.target.value));
+                  }}
+                  className="fv-stamp-slider w-full"
+                  style={{
+                    background: `linear-gradient(to right, #111111 ${((stampCount - 4) / (15 - 4)) * 100}%, #E3E3DD ${((stampCount - 4) / (15 - 4)) * 100}%)`,
+                  }}
+                />
+                <div className="flex items-center justify-between px-1">
+                  {Array.from({ length: 12 }, (_, idx) => idx + 4).map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => {
+                        setHasCustomStamps(true);
+                        setStampCount(num);
+                      }}
+                      className={`w-6 text-center text-[13px] transition-colors ${
+                        stampCount === num
+                          ? 'font-extrabold text-[#111111]'
+                          : 'font-medium text-[#5F5F59] hover:text-[#111111]'
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <p className="text-[14px] text-[#5F5F59]">
+                {stampCount <= 6
+                  ? 'A short card. Easy to finish and bring customers back fast.'
+                  : stampCount <= 9
+                    ? 'The sweet spot for most local shops.'
+                    : stampCount <= 12
+                      ? 'A long card. Good when people come every few days.'
+                      : 'An extended loyalty card. Best for daily regulars.'}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setStep(7)}
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-[#B8F000] px-7 text-[15px] font-bold text-[#111111] transition hover:bg-[#C6FB2A]"
+              >
+                Next <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {step === 6 && activeRefCard.slug !== 'stamp' && (
             <div className="max-w-md space-y-5">
               <h1 className="text-[32px] font-extrabold tracking-tight text-[#111111]">
                 How long do they have to use it?
@@ -997,58 +1097,52 @@ export function SignupWizardPage() {
             </div>
           )}
 
-          {/* STEP 10: Save Card / Create Account */}
+          {/* STEP 10: Save Card with Google Sign-In ONLY */}
           {step === 10 && (
-            <form onSubmit={handleFinish} className="max-w-md space-y-4">
-              <h1 className="text-[32px] font-extrabold tracking-tight text-[#111111]">
-                Your card is ready. Where should we keep it?
-              </h1>
+            <div className="max-w-md space-y-5">
+              <div>
+                <h1 className="text-[32px] font-extrabold tracking-tight text-[#111111]">
+                  Your card is ready. Save it with Google.
+                </h1>
+                <p className="mt-1.5 text-sm text-[#5F5F59]">
+                  Sign in with your Google account to create your business dashboard and launch your
+                  loyalty card instantly.
+                </p>
+              </div>
+
               <Input
-                label="Your email"
-                type="email"
-                required
-                placeholder="you@shop.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <Input
-                label="Your name"
-                required
-                placeholder="Alex Morgan"
-                value={ownerName}
-                onChange={(e) => setOwnerName(e.target.value)}
-              />
-              <Input
-                label="WhatsApp number, if you want our help"
-                placeholder="+1 555 0100"
+                label="Mobile / WhatsApp number (optional)"
+                type="tel"
+                inputMode="numeric"
+                minLength={10}
+                maxLength={10}
+                pattern="[0-9]{10}"
+                title="Enter a valid 10-digit mobile number"
+                placeholder="9876543210"
+                hint="10-digit mobile number. Google doesn’t share your phone automatically."
                 value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
+                onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, '').slice(0, 10))}
               />
-              <Input
-                label="Choose a password"
-                type="password"
-                minLength={8}
-                required
-                placeholder="At least 8 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+
+              <div className="rounded-2xl border border-[#E3E3DD] bg-white p-5">
+                <GoogleSignInButton
+                  onCredential={(cred) => void handleGoogleFinish(cred)}
+                  onError={setError}
+                  disabled={submitting}
+                />
+                {submitting && (
+                  <p className="mt-3 text-center text-xs font-medium text-[#5F5F59]">
+                    Saving your card & launching your dashboard…
+                  </p>
+                )}
+              </div>
 
               {error && (
                 <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700">
                   {error}
                 </div>
               )}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#B8F000] px-6 text-sm font-bold text-[#111111] hover:bg-[#C6FB2A]"
-              >
-                {submitting ? 'Saving your card…' : 'Save my card'}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </form>
+            </div>
           )}
         </div>
 

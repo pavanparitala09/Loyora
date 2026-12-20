@@ -54,6 +54,22 @@ export function EventCheckinPage() {
   async function submitCheckin(e: React.FormEvent) {
     e.preventDefault();
     if (!eventToken) return;
+    if (firstName.trim().length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (!/^\d{10}$/.test(whatsapp.trim())) {
+      setError('Please enter a valid 10-digit WhatsApp number to claim your event card.');
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!consent) {
+      setError('Please accept the privacy terms to receive your event card.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -67,8 +83,8 @@ export function EventCheckinPage() {
         method: 'POST',
         body: JSON.stringify({
           firstName: firstName.trim(),
+          whatsapp: whatsapp.trim(),
           email: email.trim() || undefined,
-          whatsapp: whatsapp.trim() || undefined,
           privacyConsent: consent,
           enrollIfMissing: true,
         }),
@@ -178,29 +194,40 @@ export function EventCheckinPage() {
 
                 <form onSubmit={submitCheckin} className="space-y-3">
                   <Input
-                    label="First Name *"
+                    label="Full Name *"
                     required
-                    placeholder="Your first name"
+                    minLength={2}
+                    maxLength={100}
+                    placeholder="Alex Sharma"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
                   />
                   <Input
+                    label="WhatsApp Number *"
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    minLength={10}
+                    pattern="[0-9]{10}"
+                    title="Enter a valid 10-digit WhatsApp number"
+                    placeholder="9876543210"
+                    hint="10-digit WhatsApp number"
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))}
+                  />
+                  <Input
                     label="Email (optional)"
                     type="email"
+                    maxLength={120}
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                  />
-                  <Input
-                    label="WhatsApp / Phone (optional)"
-                    placeholder="+1 555 010 2000"
-                    value={whatsapp}
-                    onChange={(e) => setWhatsapp(e.target.value)}
                   />
 
                   <label className="flex items-start gap-2 text-xs text-[#5F5F59]">
                     <input
                       type="checkbox"
+                      required
                       checked={consent}
                       onChange={(e) => setConsent(e.target.checked)}
                       className="mt-0.5 accent-[#111111]"

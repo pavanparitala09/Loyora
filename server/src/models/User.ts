@@ -12,13 +12,16 @@ export interface IUser extends Document {
   _id: Types.ObjectId;
   name: string;
   email: string;
-  passwordHash: string;
+  phone?: string;
+  phoneVerified: boolean;
+  googleSub?: string;
+  avatarUrl?: string;
+  passwordHash?: string;
   role: UserRole;
+  accountTypeSelected: boolean;
   emailVerified: boolean;
-  emailVerifyTokenHash?: string | null;
-  emailVerifyExpiresAt?: Date | null;
-  passwordResetTokenHash?: string | null;
-  passwordResetExpiresAt?: Date | null;
+  emailAuthoritative: boolean;
+  hostedDomain?: string;
   sessions: IRefreshSession[];
   isActive: boolean;
   lastLoginAt?: Date;
@@ -40,25 +43,25 @@ const userSchema = new Schema<IUser>(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    passwordHash: { type: String, required: true },
+    phone: { type: String, default: '', trim: true },
+    phoneVerified: { type: Boolean, default: false },
+    googleSub: { type: String, unique: true, sparse: true },
+    avatarUrl: { type: String, default: '' },
+    passwordHash: { type: String, default: '' },
     role: {
       type: String,
-      enum: ['super_admin', 'owner', 'manager', 'staff'],
+      enum: ['super_admin', 'owner', 'manager', 'staff', 'viewer', 'customer'],
       default: 'owner',
     },
-    emailVerified: { type: Boolean, default: false },
-    emailVerifyTokenHash: { type: String, default: null },
-    emailVerifyExpiresAt: { type: Date, default: null },
-    passwordResetTokenHash: { type: String, default: null },
-    passwordResetExpiresAt: { type: Date, default: null },
+    accountTypeSelected: { type: Boolean, default: true },
+    emailVerified: { type: Boolean, default: true },
+    emailAuthoritative: { type: Boolean, default: false },
+    hostedDomain: { type: String, trim: true, lowercase: true },
     sessions: { type: [refreshSessionSchema], default: [] },
     isActive: { type: Boolean, default: true },
     lastLoginAt: { type: Date },
   },
   { timestamps: true },
 );
-
-userSchema.index({ emailVerifyTokenHash: 1 });
-userSchema.index({ passwordResetTokenHash: 1 });
 
 export const User = mongoose.model<IUser>('User', userSchema);

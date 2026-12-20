@@ -19,9 +19,21 @@ export class ApiClientError extends Error {
 
 const TOKEN_STORAGE_KEY = 'fv_access_token';
 const BUSINESS_STORAGE_KEY = 'fv_active_business_id';
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://loyora.onrender.com' : '')
-).replace(/\/+$/, '');
+function normalizeApiBaseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const cleanedPath = parsed.pathname.replace(/\/+$/, '').replace(/\/api$/, '');
+    return `${parsed.origin}${cleanedPath === '/' ? '' : cleanedPath}`;
+  } catch {
+    return trimmed.replace(/\/+$/, '').replace(/\/api$/, '');
+  }
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(
+  import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://loyora.onrender.com' : ''),
+);
 
 export function buildApiUrl(path: string): string {
   const apiPath = path.startsWith('/api') ? path : `/api${path}`;

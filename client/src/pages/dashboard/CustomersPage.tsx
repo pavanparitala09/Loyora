@@ -63,15 +63,27 @@ export function CustomersPage() {
 
   async function handleAddCustomer(e: React.FormEvent) {
     e.preventDefault();
+    if (newFirstName.trim().length < 2) {
+      setActionNotice({ ok: false, text: 'Please enter a full name (at least 2 characters).' });
+      return;
+    }
+    if (!/^\d{10}$/.test(newPhone.trim())) {
+      setActionNotice({ ok: false, text: 'Please enter a valid 10-digit mobile number.' });
+      return;
+    }
+    if (newEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail.trim())) {
+      setActionNotice({ ok: false, text: 'Please enter a valid email address.' });
+      return;
+    }
     setCreating(true);
     setActionNotice(null);
     try {
       await apiRequest('/customers', {
         method: 'POST',
         body: JSON.stringify({
-          firstName: newFirstName,
-          email: newEmail || undefined,
-          whatsapp: newPhone || undefined,
+          firstName: newFirstName.trim(),
+          whatsapp: newPhone.trim(),
+          email: newEmail.trim() || undefined,
         }),
       });
       setNewFirstName('');
@@ -395,24 +407,34 @@ export function CustomersPage() {
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Walk-In Customer">
         <form onSubmit={handleAddCustomer} className="space-y-4">
           <Input
-            label="First Name"
+            label="Full Name *"
             required
-            placeholder="Alex"
+            minLength={2}
+            maxLength={100}
+            placeholder="Alex Sharma"
             value={newFirstName}
             onChange={(e) => setNewFirstName(e.target.value)}
           />
           <Input
+            label="WhatsApp / Mobile Number *"
+            type="tel"
+            inputMode="numeric"
+            required
+            minLength={10}
+            pattern="[0-9]{10}"
+            title="Enter a valid 10-digit mobile number"
+            placeholder="9876543210"
+            hint="10-digit mobile number"
+            value={newPhone}
+            onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, ''))}
+          />
+          <Input
             label="Email (optional)"
             type="email"
+            maxLength={120}
             placeholder="alex@example.com"
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
-          />
-          <Input
-            label="WhatsApp / Phone (optional)"
-            placeholder="+1 555 010 2000"
-            value={newPhone}
-            onChange={(e) => setNewPhone(e.target.value)}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>

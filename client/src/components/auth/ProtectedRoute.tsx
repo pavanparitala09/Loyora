@@ -24,6 +24,15 @@ export function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
 
+  if (withDashboardLayout) {
+    if (user.accountTypeSelected === false) {
+      return <Navigate to="/select-role" replace />;
+    }
+    if (user.role === 'customer') {
+      return <Navigate to="/customer" replace />;
+    }
+  }
+
   if (!withDashboardLayout) {
     return <>{children}</>;
   }

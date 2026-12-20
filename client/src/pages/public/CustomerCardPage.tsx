@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  Eye,
   RefreshCw,
   Share2,
   Smartphone,
@@ -16,13 +15,9 @@ import {
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { Modal } from '@/components/ui/Modal';
 import { Input, Textarea } from '@/components/ui/Input';
 import { LoyaltyCardPreview } from '@/components/loyalty/LoyaltyCardPreview';
-import {
-  GoogleWalletLogoMark,
-  GoogleWalletPassView,
-} from '@/components/loyalty/GoogleWalletPassView';
+import { GoogleWalletLogoMark } from '@/components/loyalty/GoogleWalletPassView';
 import { apiRequest } from '@/lib/api';
 import type { CardType } from '@fourthvisit/shared';
 
@@ -108,7 +103,6 @@ export function CustomerCardPage() {
     saveUrl: string;
     note?: string;
   } | null>(null);
-  const [googleModalOpen, setGoogleModalOpen] = useState(false);
   const [spinMessage, setSpinMessage] = useState<string | null>(null);
   const [checkinMessage, setCheckinMessage] = useState<string | null>(null);
   const [rating, setRating] = useState(5);
@@ -162,8 +156,7 @@ export function CustomerCardPage() {
     if (res.mode === 'production') {
       window.location.href = res.saveUrl;
     } else {
-      setGoogleModalOpen(true);
-      setWalletStatus(res.note || 'Google Wallet Sandbox Preview opened.');
+      setWalletStatus(res.note || 'Google Wallet pass is currently in sandbox mode.');
     }
   }
 
@@ -446,17 +439,7 @@ export function CustomerCardPage() {
             </Card>
 
             <Card className="space-y-3 p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold">Add to Phone Wallet</h2>
-                <button
-                  type="button"
-                  onClick={() => setGoogleModalOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#E3E3DD] bg-[#F4F3EE] px-2.5 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#E8F1E4]"
-                >
-                  <Eye className="h-3 w-3" />
-                  Google Wallet View
-                </button>
-              </div>
+              <h2 className="font-semibold">Add to Phone Wallet</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <button
                   type="button"
@@ -494,42 +477,6 @@ export function CustomerCardPage() {
               )}
             </Card>
 
-            <Modal
-              open={googleModalOpen}
-              onClose={() => setGoogleModalOpen(false)}
-              title="Google Wallet Pass"
-              className="max-w-md"
-            >
-              <GoogleWalletPassView
-                shopName={data.program.appearance.shopName}
-                programName={data.program.name}
-                primaryColor={data.program.appearance.primaryColor}
-                logoUrl={data.program.appearance.logoUrl}
-                heroImageUrl={data.program.appearance.heroImageUrl}
-                customerName={data.customer.firstName}
-                metricLabel={data.card.cardType === 'points' ? 'POINTS' : 'STAMPS'}
-                metricValue={
-                  data.card.cardType === 'points'
-                    ? `${data.card.pointsBalance}`
-                    : `${data.card.currentStamps} / ${totalStampsTarget}`
-                }
-                secondaryLabel={data.card.cardType === 'stamp' ? 'TO GO' : 'STATUS'}
-                secondaryValue={
-                  data.card.cardType === 'stamp'
-                    ? stampsRemaining === 0
-                      ? 'Reward Ready!'
-                      : `${stampsRemaining} to go`
-                    : 'Active Member'
-                }
-                rewardName={data.program.stampConfig?.rewardName || data.program.name}
-                qrValue={`FV_CARD:${data.card.publicToken}`}
-                serialNumber={data.card.serialNumber}
-                saveUrl={googleWalletData?.saveUrl}
-                mode={googleWalletData?.mode ?? 'sandbox'}
-                note={googleWalletData?.note}
-              />
-            </Modal>
-
             {data.card.cardType === 'spin_to_win' && (
               <Card className="space-y-3 p-5">
                 <div className="flex items-center justify-between">
@@ -553,6 +500,8 @@ export function CustomerCardPage() {
               <h2 className="font-semibold">Self Check-In with Counter Code</h2>
               <form onSubmit={handleCounterTokenCheckin} className="flex gap-2">
                 <Input
+                  required
+                  minLength={4}
                   placeholder="Paste rotating counter token…"
                   value={counterQrInput}
                   onChange={(e) => setCounterQrInput(e.target.value)}

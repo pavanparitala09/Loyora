@@ -28,6 +28,22 @@ interface PublicBusinessResponse {
   }>;
 }
 
+const MONTH_OPTIONS = [
+  { value: '', label: 'Select month' },
+  { value: '1', label: 'January' },
+  { value: '2', label: 'February' },
+  { value: '3', label: 'March' },
+  { value: '4', label: 'April' },
+  { value: '5', label: 'May' },
+  { value: '6', label: 'June' },
+  { value: '7', label: 'July' },
+  { value: '8', label: 'August' },
+  { value: '9', label: 'September' },
+  { value: '10', label: 'October' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'December' },
+];
+
 export function CustomerJoinPage() {
   const { businessSlug } = useParams();
   const [params] = useSearchParams();
@@ -64,6 +80,18 @@ export function CustomerJoinPage() {
 
   async function handleJoin(e: React.FormEvent) {
     e.preventDefault();
+    if (firstName.trim().length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (!/^\d{10}$/.test(whatsapp.trim())) {
+      setError('Please enter a valid 10-digit WhatsApp number.');
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Please enter a valid email address.');
+      return;
+    }
     if (!consent) {
       setError('Please accept the privacy terms to receive your card.');
       return;
@@ -76,9 +104,9 @@ export function CustomerJoinPage() {
         {
           method: 'POST',
           body: JSON.stringify({
-            firstName,
-            email: email || undefined,
-            whatsapp: whatsapp || undefined,
+            firstName: firstName.trim(),
+            whatsapp: whatsapp.trim(),
+            email: email.trim() || undefined,
             birthdayMonth: birthdayMonth ? Number(birthdayMonth) : undefined,
             birthdayDay: birthdayDay ? Number(birthdayDay) : undefined,
             privacyConsent: true,
@@ -144,7 +172,7 @@ export function CustomerJoinPage() {
             Join {data.business.name}
           </h1>
           <p className="mt-1 text-sm text-[#5F5F59]">
-            Enter your first name to unlock your loyalty card and save it to your phone wallet.
+            Enter your full name and WhatsApp number to unlock your loyalty card and save it to your phone wallet.
           </p>
 
           {referralCode && (
@@ -165,44 +193,57 @@ export function CustomerJoinPage() {
             )}
 
             <Input
-              label="First Name *"
+              label="Full Name *"
               required
-              placeholder="Alex"
+              minLength={2}
+              maxLength={100}
+              placeholder="Alex Sharma"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
             />
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
+                label="WhatsApp Number *"
+                type="tel"
+                inputMode="numeric"
+                required
+                minLength={10}
+                pattern="[0-9]{10}"
+                title="Enter a valid 10-digit WhatsApp number"
+                placeholder="9876543210"
+                hint="10-digit WhatsApp number"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))}
+              />
+              <Input
                 label="Email (Optional)"
                 type="email"
+                maxLength={120}
                 placeholder="alex@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
-              <Input
-                label="WhatsApp (Optional)"
-                placeholder="+1 555 0100"
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
-              />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input
+              <Select
                 label="Birthday Month (Optional)"
-                type="number"
-                min={1}
-                max={12}
-                placeholder="1 - 12"
                 value={birthdayMonth}
                 onChange={(e) => setBirthdayMonth(e.target.value)}
+                options={MONTH_OPTIONS}
               />
               <Input
                 label="Birthday Day (Optional)"
                 type="number"
                 min={1}
-                max={31}
+                max={
+                  birthdayMonth === '2'
+                    ? 29
+                    : ['4', '6', '9', '11'].includes(birthdayMonth)
+                      ? 30
+                      : 31
+                }
                 placeholder="1 - 31"
                 value={birthdayDay}
                 onChange={(e) => setBirthdayDay(e.target.value)}

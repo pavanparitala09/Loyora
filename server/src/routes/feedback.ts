@@ -67,7 +67,7 @@ feedbackRouter.get('/', async (req, res, next) => {
   }
 });
 
-feedbackRouter.patch('/:id/resolve', async (req, res, next) => {
+feedbackRouter.patch('/:id/resolve', requireRole('owner', 'manager'), async (req, res, next) => {
   try {
     const item = await Feedback.findOneAndUpdate(
       { _id: req.params.id, businessId: req.business!._id },
