@@ -17,8 +17,12 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input, Textarea } from '@/components/ui/Input';
 import { LoyaltyCardPreview } from '@/components/loyalty/LoyaltyCardPreview';
+import { AddToHomeScreenButton } from '@/components/loyalty/AddToHomeScreenButton';
 import { SpinWheel } from '@/components/loyalty/SpinWheel';
 import { GoogleWalletLogoMark } from '@/components/loyalty/GoogleWalletPassView';
+
+// Keep Apple & Google Wallet integration code intact; flip to true once Google Wallet publishing access is approved.
+const SHOW_WALLET_BUTTONS = false;
 import { apiRequest } from '@/lib/api';
 import type {
   CardType,
@@ -529,41 +533,58 @@ export function CustomerCardPage() {
             </Card>
 
             <Card className="space-y-3 p-5">
-              <h2 className="font-semibold">Add to Phone Wallet</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => void handleAppleWallet()}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 text-sm font-semibold text-white transition hover:bg-[#222222]"
-                >
-                  <Smartphone className="h-4 w-4" />
-                  Add to Apple Wallet
-                </button>
-                {googleWalletData?.mode === 'production' && googleWalletData.saveUrl ? (
-                  <a
-                    href={googleWalletData.saveUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full border border-[#3C4043] bg-[#1F1F1F] px-5 text-sm font-semibold text-white transition hover:bg-[#2C2C2E]"
-                  >
-                    <GoogleWalletLogoMark className="h-5 w-5" />
-                    <span>Add to Google Wallet</span>
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handleGoogleWalletFallback()}
-                    className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full border border-[#3C4043] bg-[#1F1F1F] px-5 text-sm font-semibold text-white transition hover:bg-[#2C2C2E]"
-                  >
-                    <GoogleWalletLogoMark className="h-5 w-5" />
-                    <span>Add to Google Wallet</span>
-                  </button>
-                )}
-              </div>
-              {walletStatus && (
-                <p className="rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3 text-xs text-[#5F5F59]">
-                  {walletStatus}
-                </p>
+              {SHOW_WALLET_BUTTONS ? (
+                <>
+                  <h2 className="font-semibold">Add to Phone Wallet</h2>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleAppleWallet()}
+                      className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 text-sm font-semibold text-white transition hover:bg-[#222222]"
+                    >
+                      <Smartphone className="h-4 w-4" />
+                      Add to Apple Wallet
+                    </button>
+                    {googleWalletData?.mode === 'production' && googleWalletData.saveUrl ? (
+                      <a
+                        href={googleWalletData.saveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full border border-[#3C4043] bg-[#1F1F1F] px-5 text-sm font-semibold text-white transition hover:bg-[#2C2C2E]"
+                      >
+                        <GoogleWalletLogoMark className="h-5 w-5" />
+                        <span>Add to Google Wallet</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleGoogleWalletFallback()}
+                        className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full border border-[#3C4043] bg-[#1F1F1F] px-5 text-sm font-semibold text-white transition hover:bg-[#2C2C2E]"
+                      >
+                        <GoogleWalletLogoMark className="h-5 w-5" />
+                        <span>Add to Google Wallet</span>
+                      </button>
+                    )}
+                  </div>
+                  {walletStatus && (
+                    <p className="rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3 text-xs text-[#5F5F59]">
+                      {walletStatus}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <h2 className="font-semibold">Save Card to Your Phone</h2>
+                  <p className="text-xs text-[#5F5F59]">
+                    Pin your {data.business.name} loyalty card directly to your home screen for
+                    one-tap access at the counter — no app required.
+                  </p>
+                  <AddToHomeScreenButton
+                    businessName={data.business.name}
+                    publicToken={data.card.publicToken}
+                    themeColor={data.program.appearance.primaryColor || '#111111'}
+                  />
+                </>
               )}
             </Card>
 

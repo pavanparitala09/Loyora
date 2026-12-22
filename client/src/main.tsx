@@ -5,6 +5,12 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import './styles/index.css';
 
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
