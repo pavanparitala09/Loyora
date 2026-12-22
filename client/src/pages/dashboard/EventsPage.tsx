@@ -384,62 +384,69 @@ export function EventsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase text-[#5F5F59]">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-              <div key={d} className="py-1.5">
-                {d}
+          <div className="overflow-x-auto pb-1">
+            <div className="min-w-[560px]">
+              <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase text-[#5F5F59]">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                  <div key={d} className="py-1.5">
+                    {d}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-1.5">
-            {calendarDays.map((cell, idx) => {
-              if (!cell.date) {
-                return <div key={`empty-${idx}`} className="min-h-[82px] rounded-xl bg-[#F4F3EE]/40" />;
-              }
-              const dayStart = new Date(cell.date);
-              dayStart.setHours(0, 0, 0, 0);
-              const dayEnd = new Date(cell.date);
-              dayEnd.setHours(23, 59, 59, 999);
-              const dayEvents = events.filter((ev) => {
-                const s = new Date(ev.startAt);
-                const e = new Date(ev.endAt);
-                return s <= dayEnd && e >= dayStart;
-              });
-              return (
-                <div
-                  key={cell.date.toISOString()}
-                  className="group flex min-h-[88px] flex-col justify-between rounded-xl border border-[#E3E3DD] bg-white p-1.5 hover:border-[#111111]/40"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#111111]">{cell.date.getDate()}</span>
-                    <button
-                      type="button"
-                      title="Create event on this day"
-                      onClick={() => openCreateModal(cell.date!)}
-                      className="rounded p-0.5 text-[#5F5F59] opacity-0 transition group-hover:opacity-100 hover:bg-[#B8F000] hover:text-[#111111]"
+              <div className="grid grid-cols-7 gap-1.5">
+                {calendarDays.map((cell, idx) => {
+                  if (!cell.date) {
+                    return (
+                      <div key={`empty-${idx}`} className="min-h-[82px] rounded-xl bg-[#F4F3EE]/40" />
+                    );
+                  }
+                  const dayStart = new Date(cell.date);
+                  dayStart.setHours(0, 0, 0, 0);
+                  const dayEnd = new Date(cell.date);
+                  dayEnd.setHours(23, 59, 59, 999);
+                  const dayEvents = events.filter((ev) => {
+                    const s = new Date(ev.startAt);
+                    const e = new Date(ev.endAt);
+                    return s <= dayEnd && e >= dayStart;
+                  });
+                  return (
+                    <div
+                      key={cell.date.toISOString()}
+                      className="group flex min-h-[88px] flex-col justify-between rounded-xl border border-[#E3E3DD] bg-white p-1.5 hover:border-[#111111]/40"
                     >
-                      <CalendarPlus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="mt-1 space-y-1">
-                    {dayEvents.slice(0, 2).map((ev) => (
-                      <Link
-                        key={ev._id}
-                        to={`/dashboard/events/${ev._id}`}
-                        className="block truncate rounded-md bg-[#B8F000]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#111111] hover:bg-[#B8F000]"
-                      >
-                        {ev.name}
-                      </Link>
-                    ))}
-                    {dayEvents.length > 2 && (
-                      <span className="block px-1 text-[10px] text-[#5F5F59]">
-                        +{dayEvents.length - 2} more
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#111111]">{cell.date.getDate()}</span>
+                        <button
+                          type="button"
+                          aria-label={`Create event on ${cell.date.toLocaleDateString()}`}
+                          title="Create event on this day"
+                          onClick={() => openCreateModal(cell.date!)}
+                          className="rounded p-1 text-[#5F5F59] opacity-100 transition hover:bg-[#B8F000] hover:text-[#111111] sm:opacity-0 sm:group-hover:opacity-100"
+                        >
+                          <CalendarPlus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="mt-1 space-y-1">
+                        {dayEvents.slice(0, 2).map((ev) => (
+                          <Link
+                            key={ev._id}
+                            to={`/dashboard/events/${ev._id}`}
+                            className="block truncate rounded-md bg-[#B8F000]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#111111] hover:bg-[#B8F000]"
+                          >
+                            {ev.name}
+                          </Link>
+                        ))}
+                        {dayEvents.length > 2 && (
+                          <span className="block px-1 text-[10px] text-[#5F5F59]">
+                            +{dayEvents.length - 2} more
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </Card>
       ) : isLoading ? (
@@ -585,7 +592,7 @@ export function EventsPage() {
         title={editingEvent ? `Edit "${editingEvent.name}"` : 'Create Special Event'}
         className="max-w-2xl"
       >
-        <form onSubmit={handleSubmit} className="max-h-[75vh] space-y-4 overflow-y-auto pr-1">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <Input
             label="Event Name"
             required

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { env } from '../config/env.js';
 import { randomToken } from '../utils/crypto.js';
+import { AppError } from '../utils/errors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOAD_DIR = path.resolve(__dirname, '../../../uploads');
@@ -68,7 +69,7 @@ async function uploadToCloudinary(
   }
 
   const timestamp = Math.floor(Date.now() / 1000);
-  const cloudinaryFolder = `fourthvisit/${folder.replace(/^\/+|\/+$/g, '')}`;
+  const cloudinaryFolder = `loyora/${folder.replace(/^\/+|\/+$/g, '')}`;
   const signaturePayload = `folder=${cloudinaryFolder}&timestamp=${timestamp}${apiSecret}`;
   const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
 
@@ -94,9 +95,20 @@ async function uploadToCloudinary(
   };
 
   if (!response.ok || !result.secure_url) {
-    throw new Error(
-      result.error?.message ?? `Cloudinary upload failed with HTTP ${response.status}`,
-    );
+    const rawMsg =
+      result.error?.message ?? `Cloudinary upload failed with HTTP ${response.status}`;
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      /missing permissions|actions=\["create"\]|forbidden/i.test(rawMsg)
+    ) {
+      throw new AppError(
+        502,
+        'CLOUDINARY_FORBIDDEN',
+        'Cloudinary rejected this upload because the API key is missing "create" (Upload) permission. In Cloudinary Console → Settings → API Keys, switch to a full-access key or enable the "create" permission, update CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET, and restart/redeploy the server.',
+      );
+    }
+    throw new AppError(502, 'CLOUDINARY_UPLOAD_FAILED', rawMsg);
   }
 
   return {

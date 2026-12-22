@@ -12,6 +12,7 @@ import {
   PremiumRequest,
   StampTransaction,
   Subscription,
+  SupportMessage,
   User,
 } from '../models/index.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
@@ -771,6 +772,76 @@ adminRouter.patch(
       }).catch(() => {});
 
       res.json({ success: true, data: settings });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.get('/support-messages', async (req, res, next) => {
+  try {
+    const status = String(req.query.status ?? 'all').toLowerCase();
+    const filter: Record<string, unknown> = {};
+    if (['open', 'replied', 'closed'].includes(status)) {
+      filter.status = status;
+    }
+    const items = await SupportMessage.find(filter)
+      .populate('businessId', 'name slug contactEmail contactPhone')
+      .sort({ createdAt: -1 })
+      .limit(200);
+    const openCount = await SupportMessage.countDocuments({ status: 'open' });
+    res.json({ success: true, data: { items, openCount } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.patch(
+  '/support-messages/:id',
+  validateBody(
+    z.object({
+      status: z.enum(['open', 'replied', 'closed']).optional(),
+      adminReply: z.string().trim().max(2000).optional(),
+    }),
+  ),
+  async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        throw new NotFoundError('Support message not found');
+      }
+      const msg = await SupportMessage.findById(req.params.id);
+      if (!msg) throw new NotFoundError('Support message not found');
+
+      const { status, adminReply } = req.body as {
+        status?: 'open' | 'replied' | 'closed';
+        adminReply?: string;
+      };
+
+      const hasNewReply = typeof adminReply === 'string' && adminReply.trim().length > 0;
+      if (hasNewReply) {
+        msg.adminReply = adminReply.trim();
+        msg.repliedByUserId = req.user!._id;
+        msg.repliedAt = new Date();
+        msg.status = status ?? 'replied';
+      } else if (status) {
+        msg.status = status;
+      }
+      await msg.save();
+
+      if (hasNewReply) {
+        await Notification.create({
+          businessId: msg.businessId,
+          recipientType: 'owner',
+          recipientUserId: msg.senderUserId,
+          category: 'support',
+          title: `Admin replied: ${msg.subject}`,
+          body: msg.adminReply!.slice(0, 180),
+          linkUrl: '/dashboard/settings?tab=contact',
+          channel: 'in_app',
+        }).catch(() => {});
+      }
+
+      res.json({ success: true, data: msg });
     } catch (err) {
       next(err);
     }

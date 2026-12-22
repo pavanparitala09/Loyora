@@ -22,12 +22,8 @@ export function SelectRolePage() {
   async function handleContinue(e: React.FormEvent) {
     e.preventDefault();
     const cleanPhone = phone.trim();
-    if (accountType === 'customer' && !/^\d{10}$/.test(cleanPhone)) {
-      setError('Please enter a valid 10-digit mobile number to continue as a customer.');
-      return;
-    }
-    if (accountType === 'owner' && cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
-      setError('Please enter a valid 10-digit mobile number.');
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      setError('Please enter a valid 10-digit mobile number to continue.');
       return;
     }
     if (accountType === 'owner' && businessName.trim().length < 2) {
@@ -106,10 +102,10 @@ export function SelectRolePage() {
 
           <div className="space-y-1">
             <Input
-              label={accountType === 'customer' ? 'Mobile Number *' : 'Mobile / WhatsApp Number (optional)'}
+              label="Mobile / WhatsApp Number *"
               type="tel"
               inputMode="numeric"
-              required={accountType === 'customer'}
+              required
               minLength={10}
               maxLength={10}
               pattern="[0-9]{10}"

@@ -149,71 +149,147 @@ export function AdminBusinessesPage() {
         ) : rows.length === 0 ? (
           <p className="py-8 text-center text-sm text-[#5F5F59]">No businesses match your filters.</p>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-[#E3E3DD]">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E3E3DD] bg-[#F4F3EE] uppercase text-[#5F5F59]">
-                <tr>
-                  <th className="px-4 py-3">Business & Owner</th>
-                  <th className="px-4 py-3">Registered</th>
-                  <th className="px-4 py-3">Plan / Sub</th>
-                  <th className="px-4 py-3">Cards</th>
-                  <th className="px-4 py-3">Stamps</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E3E3DD] bg-white">
-                {rows.map((r) => (
-                  <tr key={r._id} className="hover:bg-[#F4F3EE]/50">
-                    <td className="px-4 py-3">
-                      <p className="font-bold text-[#111111]">{r.name}</p>
-                      <p className="text-[11px] text-[#5F5F59]">
-                        {r.ownerName} · {r.ownerEmail}
+          <>
+            {/* Mobile Stacked Business Cards */}
+            <div className="space-y-3 md:hidden">
+              {rows.map((r) => (
+                <div
+                  key={r._id}
+                  className="space-y-3 rounded-2xl border border-[#E3E3DD] bg-[#F4F3EE]/50 p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-base font-bold text-[#111111]">{r.name}</p>
+                      <p className="truncate text-xs text-[#5F5F59]">{r.ownerName}</p>
+                      <p className="truncate text-[11px] text-[#5F5F59]">{r.ownerEmail}</p>
+                    </div>
+                    <Badge variant={r.status === 'suspended' ? 'danger' : 'success'}>
+                      {r.status}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-white p-2.5 text-center text-xs">
+                    <div>
+                      <p className="font-display text-lg font-extrabold leading-none">
+                        {r.loyaltyCardCount}
                       </p>
-                    </td>
-                    <td className="px-4 py-3 text-[#5F5F59]">
-                      {new Date(r.registrationDate).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3">
+                      <p className="mt-0.5 text-[10px] font-semibold uppercase text-[#5F5F59]">
+                        Cards
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-display text-lg font-extrabold leading-none">
+                        {r.totalStampsAwarded}
+                      </p>
+                      <p className="mt-0.5 text-[10px] font-semibold uppercase text-[#5F5F59]">
+                        Stamps
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-center justify-center">
                       <Badge variant={r.isPremium ? 'success' : 'default'}>
-                        {r.plan.replace('_', ' ')} ({r.subscriptionStatus})
+                        {r.plan.replace('_', ' ')}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-3 font-mono font-bold">{r.loyaltyCardCount}</td>
-                    <td className="px-4 py-3 font-mono font-bold">{r.totalStampsAwarded}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={r.status === 'suspended' ? 'danger' : 'success'}>
-                        {r.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex justify-end gap-1.5">
-                        <Link to={`/admin/businesses/${r._id}`}>
-                          <Button variant="outline" size="sm">
-                            <Eye className="h-3.5 w-3.5" />
-                            View
-                          </Button>
-                        </Link>
-                        <Button
-                          variant={r.status === 'suspended' ? 'primary' : 'danger'}
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            if (busy) return;
-                            activeOpRef.current += 1;
-                            setTarget(r);
-                            setReason('');
-                          }}
-                        >
-                          {r.status === 'suspended' ? 'Reactivate' : 'Suspend'}
-                        </Button>
-                      </div>
-                    </td>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-[#5F5F59]">
+                    Registered {new Date(r.registrationDate).toLocaleDateString()} · Sub:{' '}
+                    <span className="font-semibold capitalize">{r.subscriptionStatus}</span>
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link to={`/admin/businesses/${r._id}`}>
+                      <Button variant="outline" size="sm" className="w-full">
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Button>
+                    </Link>
+                    <Button
+                      variant={r.status === 'suspended' ? 'primary' : 'danger'}
+                      size="sm"
+                      className="w-full"
+                      disabled={busy}
+                      onClick={() => {
+                        if (busy) return;
+                        activeOpRef.current += 1;
+                        setTarget(r);
+                        setReason('');
+                      }}
+                    >
+                      {r.status === 'suspended' ? 'Reactivate' : 'Suspend'}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#E3E3DD] md:block">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#E3E3DD] bg-[#F4F3EE] uppercase text-[#5F5F59]">
+                  <tr>
+                    <th className="px-4 py-3">Business & Owner</th>
+                    <th className="px-4 py-3">Registered</th>
+                    <th className="px-4 py-3">Plan / Sub</th>
+                    <th className="px-4 py-3">Cards</th>
+                    <th className="px-4 py-3">Stamps</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#E3E3DD] bg-white">
+                  {rows.map((r) => (
+                    <tr key={r._id} className="hover:bg-[#F4F3EE]/50">
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-[#111111]">{r.name}</p>
+                        <p className="text-[11px] text-[#5F5F59]">
+                          {r.ownerName} · {r.ownerEmail}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-[#5F5F59]">
+                        {new Date(r.registrationDate).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={r.isPremium ? 'success' : 'default'}>
+                          {r.plan.replace('_', ' ')} ({r.subscriptionStatus})
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 font-mono font-bold">{r.loyaltyCardCount}</td>
+                      <td className="px-4 py-3 font-mono font-bold">{r.totalStampsAwarded}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={r.status === 'suspended' ? 'danger' : 'success'}>
+                          {r.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex justify-end gap-1.5">
+                          <Link to={`/admin/businesses/${r._id}`}>
+                            <Button variant="outline" size="sm">
+                              <Eye className="h-3.5 w-3.5" />
+                              View
+                            </Button>
+                          </Link>
+                          <Button
+                            variant={r.status === 'suspended' ? 'primary' : 'danger'}
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => {
+                              if (busy) return;
+                              activeOpRef.current += 1;
+                              setTarget(r);
+                              setReason('');
+                            }}
+                          >
+                            {r.status === 'suspended' ? 'Reactivate' : 'Suspend'}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 

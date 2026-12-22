@@ -9,7 +9,7 @@ import { Subscription, User } from './models/index.js';
 import { createTestOwnerWithBusiness } from './testHelpers.js';
 import { signAccessToken } from './utils/crypto.js';
 
-describe('FourthVisit SaaS Full Integration Suite', () => {
+describe('LOYORA SaaS Full Integration Suite', () => {
   let replSet: MongoMemoryReplSet;
   const app = createApp();
 
@@ -335,12 +335,12 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
       return res.body.data.card as { _id: string; publicToken: string };
     };
 
-    // 1. Spin to Win
+    // 1. Spin to Win (stamp card -> full -> spin -> card restarts at 0)
     const spinProgId = await createProgram({
       name: 'Prize Wheel',
       cardType: 'spin_to_win',
       spinToWinConfig: {
-        visitsRequiredPerSpin: 1,
+        visitsRequiredPerSpin: 2,
         prizes: [
           { id: 'p1', label: 'Free Latte', probabilityWeight: 50, inventory: 5, color: '#8B5CF6' },
           { id: 'p2', label: '10% Off', probabilityWeight: 50, inventory: null, color: '#06B6D4' },
@@ -348,14 +348,42 @@ describe('FourthVisit SaaS Full Integration Suite', () => {
       },
     });
     const spinCard = await joinProgram(spinProgId, 'SpinGuest');
+    const firstSpinStamp = await request(app)
+      .post('/api/visits')
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .set('x-business-id', businessAId)
+      .send({ cardId: spinCard._id, bypassCooldown: true });
+    expect(firstSpinStamp.body.data.outcome.currentStamps).toBe(1);
+    expect(firstSpinStamp.body.data.outcome.spinCredits).toBe(0);
+
+    const secondSpinStamp = await request(app)
+      .post('/api/visits')
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .set('x-business-id', businessAId)
+      .send({ cardId: spinCard._id, bypassCooldown: true });
+    expect(secondSpinStamp.body.data.outcome.currentStamps).toBe(2);
+    expect(secondSpinStamp.body.data.outcome.spinCredits).toBe(1);
+
+    const spinResult = await request(app).post(`/api/loyalty-cards/public/${spinCard.publicToken}/spin`);
+    expect(spinResult.status).toBe(200);
+    expect(spinResult.body.data.prize.label).toBeTruthy();
+    expect(spinResult.body.data.cardRestarted).toBe(true);
+    expect(spinResult.body.data.currentStamps).toBe(0);
+    expect(spinResult.body.data.visitsTowardSpin).toBe(0);
+
+    // Owner can also spin once stamps are filled again
     await request(app)
       .post('/api/visits')
       .set('Authorization', `Bearer ${ownerAToken}`)
       .set('x-business-id', businessAId)
-      .send({ cardId: spinCard._id });
-    const spinResult = await request(app).post(`/api/loyalty-cards/public/${spinCard.publicToken}/spin`);
-    expect(spinResult.status).toBe(200);
-    expect(spinResult.body.data.prize.label).toBeTruthy();
+      .send({ cardId: spinCard._id, stampCount: 2, bypassCooldown: true });
+    const ownerSpinResult = await request(app)
+      .post(`/api/loyalty-cards/${spinCard._id}/spin`)
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .set('x-business-id', businessAId);
+    expect(ownerSpinResult.status).toBe(200);
+    expect(ownerSpinResult.body.data.prize.label).toBeTruthy();
+    expect(ownerSpinResult.body.data.currentStamps).toBe(0);
 
     // 2. Points
     const ptsProgId = await createProgram({

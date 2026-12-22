@@ -68,26 +68,49 @@ export function QrScannerHubPage() {
         setManualCode('');
 
         if (res.kind === 'customer_card') {
-          const stampRes = await apiRequest<{ card?: { currentStamps?: number; pointsBalance?: number } }>(
-            '/visits',
-            {
-              method: 'POST',
-              body: JSON.stringify({ cardId: res.card._id, bypassCooldown: true }),
-            },
-          );
+          const stampRes = await apiRequest<{
+            card?: {
+              currentStamps?: number;
+              pointsBalance?: number;
+              spinCredits?: number;
+              membershipVisitsRemaining?: number;
+              visitPackRemaining?: number;
+              currentTierName?: string;
+            };
+          }>('/visits', {
+            method: 'POST',
+            body: JSON.stringify({ cardId: res.card._id, bypassCooldown: true }),
+          });
           const target = res.program?.stampConfig?.totalStamps ?? 8;
           const updatedStamps = stampRes.card?.currentStamps ?? res.card.currentStamps + 1;
+          const updatedPoints = stampRes.card?.pointsBalance ?? res.card.pointsBalance;
           setResolved({
             ...res,
             card: {
               ...res.card,
               currentStamps: updatedStamps,
-              pointsBalance: stampRes.card?.pointsBalance ?? res.card.pointsBalance,
+              pointsBalance: updatedPoints,
             },
           });
+          const msg =
+            res.card.cardType === 'spin_to_win'
+              ? stampRes.card?.spinCredits && stampRes.card.spinCredits >= 1
+                ? `+1 stamp added for ${res.customer.firstName}! Card full — ready to spin!`
+                : `+1 stamp added for ${res.customer.firstName}! (${updatedStamps} stamps)`
+              : res.card.cardType === 'points'
+                ? `Points added for ${res.customer.firstName}! (${updatedPoints} pts)`
+                : res.card.cardType === 'levels'
+                  ? `Visit recorded for ${res.customer.firstName}! (Tier: ${stampRes.card?.currentTierName || 'Member'})`
+                  : res.card.cardType === 'membership'
+                    ? `Membership check-in for ${res.customer.firstName}! (${stampRes.card?.membershipVisitsRemaining ?? 0} left)`
+                    : res.card.cardType === 'visit_pack'
+                      ? `1 visit used for ${res.customer.firstName}! (${stampRes.card?.visitPackRemaining ?? 0} left)`
+                      : res.card.cardType === 'coupon'
+                        ? `Coupon redeemed for ${res.customer.firstName}!`
+                        : `+1 stamp added for ${res.customer.firstName}! (${updatedStamps}/${target})`;
           setNotice({
             ok: true,
-            text: `+1 stamp added for ${res.customer.firstName}! (${updatedStamps}/${target})`,
+            text: msg,
           });
           await queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
           await queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -201,7 +224,13 @@ export function QrScannerHubPage() {
             <div className="space-y-3 rounded-2xl border-2 border-[#111111] bg-[#B8F000]/25 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <Badge variant="success">Stamp Added</Badge>
+                  <Badge variant="success">
+                    {resolved.card.cardType === 'stamp' || resolved.card.cardType === 'spin_to_win'
+                      ? 'Stamp Added'
+                      : resolved.card.cardType === 'coupon'
+                        ? 'Coupon Redeemed'
+                        : 'Visit Recorded'}
+                  </Badge>
                   <p className="mt-1 font-display text-xl font-extrabold">
                     {resolved.customer.firstName}
                   </p>
@@ -214,7 +243,9 @@ export function QrScannerHubPage() {
                   <p className="font-display text-2xl font-extrabold">
                     {resolved.card.cardType === 'stamp'
                       ? `${resolved.card.currentStamps} / ${resolved.program?.stampConfig?.totalStamps ?? 8}`
-                      : `${resolved.card.pointsBalance} pts`}
+                      : resolved.card.cardType === 'points'
+                        ? `${resolved.card.pointsBalance} pts`
+                        : resolved.card.cardType.replace(/_/g, ' ')}
                   </p>
                   <p className="text-[11px] font-semibold text-[#5F5F59]">
                     {resolved.program?.name ?? 'Loyalty Card'}

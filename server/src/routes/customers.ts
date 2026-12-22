@@ -406,8 +406,11 @@ customersRouter.get('/:id', async (req, res, next) => {
         business: {
           name: req.business!.name,
           category: req.business!.category,
-          currency: req.business!.currency,
-          averageTicketCents: req.business!.averageTicketCents,
+          currency: 'INR',
+          averageTicketCents:
+            req.business!.currency === 'USD' && req.business!.averageTicketCents === 1200
+              ? 10000
+              : req.business!.averageTicketCents || 10000,
         },
         cards,
         visits,
@@ -530,6 +533,16 @@ customersRouter.post(
 
         card.currentStamps = nextBalance;
         if (actualDelta > 0) card.lifetimeStamps += actualDelta;
+        if (card.cardType === 'spin_to_win') {
+          card.visitsTowardSpin = nextBalance;
+          const prog = await LoyaltyProgram.findById(card.programId).session(session);
+          const required = Math.max(1, prog?.spinToWinConfig?.visitsRequiredPerSpin ?? 1);
+          if (nextBalance >= required && card.spinCredits < 1) {
+            card.spinCredits = 1;
+          } else if (nextBalance < required && actualDelta < 0 && card.spinCredits > 0) {
+            card.spinCredits = 0;
+          }
+        }
         card.lastActivityAt = new Date();
         await card.save({ session });
 

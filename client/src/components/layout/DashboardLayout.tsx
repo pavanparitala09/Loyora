@@ -29,6 +29,9 @@ import { CloverLogo } from '@/components/marketing/CloverLogo';
 import { useAuth } from '@/context/AuthContext';
 import { DashboardProvider, useDashboard } from '@/context/DashboardContext';
 import { apiRequest } from '@/lib/api';
+import { Modal } from '@/components/ui/Modal';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
 
 export interface DashboardLayoutProps {
   children: ReactNode;
@@ -76,7 +79,7 @@ function DashboardShell({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { business, businesses, selectBusiness } = useAuth();
+  const { user, business, businesses, selectBusiness, setSession } = useAuth();
   const { setSelectedLocationId } = useDashboard();
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -84,6 +87,43 @@ function DashboardShell({
   const [accountOpen, setAccountOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [phoneDismissed, setPhoneDismissed] = useState(false);
+
+  const needsPhonePrompt =
+    Boolean(user) &&
+    user?.role !== 'super_admin' &&
+    (!user?.phone || !/^\d{10}$/.test(user.phone.trim())) &&
+    !phoneDismissed;
+
+  async function saveMissingPhone(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = phoneInput.trim();
+    if (!/^\d{10}$/.test(cleaned)) {
+      setPhoneError('Enter a valid 10-digit mobile number.');
+      return;
+    }
+    setSavingPhone(true);
+    setPhoneError(null);
+    try {
+      const res = await apiRequest<{
+        user: NonNullable<typeof user>;
+        business: typeof business;
+        businesses: typeof businesses;
+      }>('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ phone: cleaned }),
+      });
+      setSession(res);
+      setPhoneInput('');
+    } catch (err) {
+      setPhoneError(err instanceof Error ? err.message : 'Unable to save mobile number');
+    } finally {
+      setSavingPhone(false);
+    }
+  }
 
   const { data: notificationsData } = useQuery({
     queryKey: ['owner-notifications'],
@@ -253,7 +293,7 @@ function DashboardShell({
 
               <Link to="/dashboard" className="flex min-w-0 items-center gap-2 lg:hidden">
                 <CloverLogo leafColor="#111111" accentColor="#B8F000" className="h-5 w-5 shrink-0" />
-                <span className="max-w-[130px] truncate text-sm font-extrabold sm:max-w-[180px]">
+                <span className="max-w-[180px] truncate text-sm font-extrabold sm:max-w-[240px]">
                   {businessName}
                 </span>
               </Link>
@@ -288,20 +328,12 @@ function DashboardShell({
               </div>
             </form>
 
-            {/* Right: Mobile Create, Notifications Bell, Help, Account */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Link
-                to="/dashboard/events?create=1"
-                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#B8F000] px-2.5 text-xs font-bold text-[#111111] sm:hidden"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Event
-              </Link>
-
+            {/* Right: Notifications Bell, Help, Account */}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <Link
                 to="/guide"
                 aria-label="Help and Support"
-                className="hidden size-9 place-items-center rounded-xl border border-[#E3E3DD] text-[#5F5F59] transition hover:bg-[#F4F3EE] hover:text-[#111111] sm:grid"
+                className="hidden size-10 place-items-center rounded-xl border border-[#E3E3DD] text-[#5F5F59] transition hover:bg-[#F4F3EE] hover:text-[#111111] sm:grid"
               >
                 <HelpCircle className="h-4 w-4" />
               </Link>
@@ -312,7 +344,7 @@ function DashboardShell({
                   type="button"
                   aria-label="Notifications"
                   onClick={() => setNotifOpen((o) => !o)}
-                  className="relative grid size-9 place-items-center rounded-xl border border-[#E3E3DD] text-[#111111] transition hover:bg-[#F4F3EE]"
+                  className="relative grid size-10 place-items-center rounded-xl border border-[#E3E3DD] text-[#111111] transition hover:bg-[#F4F3EE]"
                 >
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
@@ -378,7 +410,7 @@ function DashboardShell({
                   type="button"
                   onClick={() => setAccountOpen((o) => !o)}
                   aria-label="Account menu"
-                  className="flex h-9 items-center gap-2 rounded-xl border border-[#E3E3DD] bg-white px-2.5 text-xs font-semibold text-[#111111] hover:border-[#111111]/30"
+                  className="flex h-10 items-center gap-2 rounded-xl border border-[#E3E3DD] bg-white px-2.5 text-xs font-semibold text-[#111111] hover:border-[#111111]/30"
                 >
                   <span className="grid size-6 place-items-center rounded-full bg-[#111111] text-[11px] font-bold text-white uppercase">
                     {(userEmail?.[0] ?? businessName?.[0] ?? 'S').toUpperCase()}
@@ -460,8 +492,9 @@ function DashboardShell({
               </div>
               <button
                 type="button"
+                aria-label="Close menu"
                 onClick={() => setMobileDrawerOpen(false)}
-                className="grid size-9 place-items-center rounded-xl hover:bg-[#F4F3EE]"
+                className="grid size-10 place-items-center rounded-xl hover:bg-[#F4F3EE]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -497,7 +530,7 @@ function DashboardShell({
               {renderSidebarLinks(() => setMobileDrawerOpen(false))}
             </nav>
 
-            <div className="border-t border-[#E3E3DD] p-3">
+            <div className="border-t border-[#E3E3DD] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
               <Link
                 to="/counter"
                 onClick={() => setMobileDrawerOpen(false)}
@@ -575,6 +608,39 @@ function DashboardShell({
           </div>
         </div>
       </nav>
+
+      <Modal
+        open={needsPhonePrompt}
+        onClose={() => setPhoneDismissed(true)}
+        title="Add your mobile number"
+        description="Google Sign-In doesn’t share your phone number automatically. Please add a 10-digit mobile number for account and support updates."
+      >
+        <form onSubmit={saveMissingPhone} className="space-y-4">
+          <Input
+            label="Mobile / WhatsApp Number *"
+            type="tel"
+            inputMode="numeric"
+            required
+            minLength={10}
+            maxLength={10}
+            pattern="[0-9]{10}"
+            title="Enter a valid 10-digit mobile number"
+            placeholder="9876543210"
+            hint="10-digit mobile number"
+            value={phoneInput}
+            onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10))}
+          />
+          {phoneError && <p className="text-xs font-medium text-rose-600">{phoneError}</p>}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={() => setPhoneDismissed(true)}>
+              Skip for now
+            </Button>
+            <Button type="submit" variant="primary" isLoading={savingPhone}>
+              Save Mobile Number
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

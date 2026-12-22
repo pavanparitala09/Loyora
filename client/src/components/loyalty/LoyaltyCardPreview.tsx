@@ -13,6 +13,7 @@ import {
 import type { CardType } from '@fourthvisit/shared';
 import { resolveAssetUrl } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { SpinWheel, type SpinWheelSlice } from './SpinWheel';
 
 export interface LoyaltyCardPreviewProps {
   cardType: CardType;
@@ -34,6 +35,13 @@ export interface LoyaltyCardPreviewProps {
   visitPackTotal?: number;
   couponTitle?: string;
   spinSpinsAvailable?: number;
+  spinPrizes?: SpinWheelSlice[];
+  visitsRequiredPerSpin?: number;
+  visitsTowardSpin?: number;
+  levelTiers?: Array<{ name: string; color?: string }>;
+  topUpBonusPercent?: number;
+  membershipPlanLabel?: string;
+  visitPackName?: string;
   customerName?: string;
   address?: string;
   qrValue?: string;
@@ -80,8 +88,15 @@ export function LoyaltyCardPreview({
   visitPackTotal = 10,
   couponTitle = '20% Off Next Visit',
   spinSpinsAvailable = 1,
+  spinPrizes,
+  visitsRequiredPerSpin = 1,
+  visitsTowardSpin = 0,
+  levelTiers,
+  topUpBonusPercent = 10,
+  membershipPlanLabel,
+  visitPackName,
   customerName = 'Alex R.',
-  qrValue = 'fourthvisit://preview-pass',
+  qrValue = 'loyora://preview-pass',
   passCode = 'HT3K7J',
   className,
 }: LoyaltyCardPreviewProps) {
@@ -111,7 +126,10 @@ export function LoyaltyCardPreview({
     };
   }, [qrValue]);
 
-  const cappedStamps = Math.max(2, Math.min(20, totalStamps));
+  const cappedStamps =
+    cardType === 'spin_to_win'
+      ? Math.max(1, Math.min(20, visitsRequiredPerSpin))
+      : Math.max(2, Math.min(20, totalStamps));
   const filledCount = Math.max(0, Math.min(cappedStamps, currentStamps));
   const remainingStamps = Math.max(0, cappedStamps - filledCount);
   const stampCols = cappedStamps <= 5 ? cappedStamps : cappedStamps <= 10 ? 5 : 6;
@@ -123,53 +141,65 @@ export function LoyaltyCardPreview({
     .join('') || 'FV';
 
   const topRightLabel =
-    cardType === 'stamp'
+    cardType === 'stamp' || cardType === 'spin_to_win'
       ? 'STAMPS'
       : cardType === 'points'
         ? 'POINTS'
         : cardType === 'prepaid'
           ? 'BALANCE'
-          : cardType === 'spin_to_win'
-            ? 'SPINS'
-            : cardType === 'membership'
-              ? 'LEFT'
-              : cardType === 'visit_pack'
-                ? 'VISITS'
-                : cardType === 'levels'
-                  ? 'LEVEL'
-                  : 'COUPON';
+          : cardType === 'membership'
+            ? 'LEFT'
+            : cardType === 'visit_pack'
+              ? 'VISITS'
+              : cardType === 'levels'
+                ? 'LEVEL'
+                : 'COUPON';
 
   const topRightValue =
-    cardType === 'stamp'
+    cardType === 'stamp' || cardType === 'spin_to_win'
       ? `${filledCount}/${cappedStamps}`
       : cardType === 'points'
         ? `${pointsBalance.toLocaleString()}`
         : cardType === 'prepaid'
-          ? `$${(prepaidBalanceCents / 100).toFixed(2)}`
-          : cardType === 'spin_to_win'
-            ? `${spinSpinsAvailable}`
-            : cardType === 'membership'
-              ? `${membershipRemaining}/${membershipTotal}`
-              : cardType === 'visit_pack'
-                ? `${visitPackRemaining}/${visitPackTotal}`
-                : cardType === 'levels'
-                  ? tierName
-                  : 'Ready';
+          ? `₹${(prepaidBalanceCents / 100).toFixed(2)}`
+          : cardType === 'membership'
+            ? `${membershipRemaining}/${membershipTotal}`
+            : cardType === 'visit_pack'
+              ? `${visitPackRemaining}/${visitPackTotal}`
+              : cardType === 'levels'
+                ? tierName
+                : 'Ready';
 
-  const leftMetaLabel = cardType === 'coupon' ? 'OFFER' : cardType === 'levels' ? 'PERK' : 'REWARD';
+  const leftMetaLabel =
+    cardType === 'coupon'
+      ? 'OFFER'
+      : cardType === 'levels'
+        ? 'PERK'
+        : cardType === 'spin_to_win'
+          ? 'WHEEL'
+          : 'REWARD';
   const leftMetaValue = cardType === 'coupon' ? couponTitle : rewardName;
 
-  const midMetaLabel = cardType === 'stamp' ? 'TO GO' : cardType === 'points' ? 'STATUS' : 'PASS';
+  const midMetaLabel =
+    cardType === 'stamp' || cardType === 'spin_to_win'
+      ? 'TO GO'
+      : cardType === 'points'
+        ? 'STATUS'
+        : 'PASS';
   const midMetaValue =
     cardType === 'stamp'
       ? remainingStamps === 0
         ? 'Ready!'
         : `${remainingStamps} to go`
-      : cardType === 'membership' || cardType === 'visit_pack'
-        ? 'Active'
-        : cardType === 'prepaid'
-          ? '+10% bonus'
-          : 'Verified';
+      : cardType === 'spin_to_win'
+        ? spinSpinsAvailable > 0 || remainingStamps === 0
+          ? 'Spin ready!'
+          : `${remainingStamps} to spin`
+        : cardType === 'membership' || cardType === 'visit_pack'
+          ? 'Active'
+          : cardType === 'prepaid'
+            ? `+${topUpBonusPercent}% bonus`
+            : 'Verified';
 
   const cleanPassCode = passCode.replace(/^FV-/, '').slice(0, 8) || 'HT3K7J';
 
@@ -318,23 +348,102 @@ export function LoyaltyCardPreview({
         )}
 
         {cardType === 'spin_to_win' && (
-          <div className="flex items-center justify-center gap-4 py-1">
+          <div className="space-y-3">
             <div
-              className="flex h-20 w-20 items-center justify-center rounded-full border-4 shadow-inner"
+              className="grid gap-2.5"
               style={{
-                borderColor: stampFill,
-                background: `conic-gradient(${stampFill} 0deg 90deg, rgba(255,255,255,0.2) 90deg 180deg, ${stampFill}88 180deg 270deg, rgba(255,255,255,0.3) 270deg 360deg)`,
+                gridTemplateColumns: `repeat(${stampCols}, minmax(0, 1fr))`,
               }}
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#111111] shadow">
-                <Sparkles className="h-4 w-4" />
-              </div>
+              {Array.from({ length: cappedStamps }).map((_, idx) => {
+                const filled = idx < filledCount;
+                const isSpinSlot = idx === cappedStamps - 1;
+
+                if (filled) {
+                  return (
+                    <div
+                      key={idx}
+                      className="relative flex aspect-square items-center justify-center rounded-full shadow-xs"
+                      style={{
+                        backgroundColor: stampFill,
+                        color: stampIconText,
+                      }}
+                    >
+                      <span
+                        className="pointer-events-none absolute inset-[2.5px] rounded-full border"
+                        style={{
+                          borderColor:
+                            stampIconText === '#111111'
+                              ? 'rgba(17,17,17,0.35)'
+                              : 'rgba(255,255,255,0.75)',
+                        }}
+                      />
+                      {isSpinSlot ? (
+                        <Sparkles className="h-4 w-4 stroke-[2.5]" />
+                      ) : (
+                        <Check className="h-4 w-4 stroke-[2.8]" />
+                      )}
+                    </div>
+                  );
+                }
+
+                if (isSpinSlot) {
+                  return (
+                    <div
+                      key={idx}
+                      className="flex aspect-square items-center justify-center rounded-full border-[1.5px] border-dashed"
+                      style={{
+                        backgroundColor: `${stampFill}26`,
+                        borderColor: stampFill,
+                        color: textColor,
+                      }}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={idx}
+                    className="flex aspect-square items-center justify-center rounded-full border-[1.5px] border-dashed text-[13px] font-semibold"
+                    style={{
+                      borderColor: isLightBg ? 'rgba(17,17,17,0.28)' : 'rgba(255,255,255,0.32)',
+                      color: isLightBg ? 'rgba(17,17,17,0.65)' : 'rgba(255,255,255,0.75)',
+                    }}
+                  >
+                    {idx + 1}
+                  </div>
+                );
+              })}
             </div>
-            <div className="text-left text-xs">
-              <p className="text-sm font-bold">
-                {spinSpinsAvailable} Spin{spinSpinsAvailable === 1 ? '' : 's'} Ready
-              </p>
-              <p className="opacity-75">Prize: {rewardName}</p>
+
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold opacity-90">
+              <div className="flex items-center gap-2">
+                <SpinWheel
+                  prizes={
+                    spinPrizes && spinPrizes.length >= 2
+                      ? spinPrizes
+                      : [
+                          { id: 'd1', label: 'Free Drink', color: stampFill },
+                          { id: 'd2', label: '10% Off', color: '#1C1C1A' },
+                          { id: 'd3', label: 'Free Pastry', color: '#B8F000' },
+                          { id: 'd4', label: 'Try Again', color: '#8B5CF6' },
+                        ]
+                  }
+                  size="xs"
+                  showPointer={false}
+                  className="!h-7 !w-7 [&>div]:!h-7 [&>div]:!w-7"
+                />
+                <span>
+                  {spinSpinsAvailable > 0 || remainingStamps === 0
+                    ? 'Card full — spin the wheel!'
+                    : `${remainingStamps} more stamp${remainingStamps === 1 ? '' : 's'} to spin`}
+                </span>
+              </div>
+              <span className="shrink-0 opacity-75">
+                {spinPrizes?.length ?? 0} prizes
+              </span>
             </div>
           </div>
         )}
@@ -369,18 +478,21 @@ export function LoyaltyCardPreview({
               <span className="text-lg font-bold">{tierName}</span>
             </div>
             <div className="flex gap-1.5">
-              {['Member', 'Silver', 'Gold'].map((lvl, idx) => (
+              {(levelTiers && levelTiers.length > 0
+                ? levelTiers.slice(0, 4).map((t) => t.name)
+                : ['Member', 'Silver', 'Gold']
+              ).map((lvl, idx, arr) => (
                 <div
-                  key={lvl}
-                  className="flex-1 rounded-md py-1 text-center text-[10px] font-semibold"
+                  key={`${lvl}-${idx}`}
+                  className="flex-1 truncate rounded-md px-1 py-1 text-center text-[10px] font-semibold"
                   style={{
                     backgroundColor:
-                      idx === 2
+                      idx === arr.length - 1
                         ? stampFill
                         : isLightBg
                           ? 'rgba(17,17,17,0.08)'
                           : 'rgba(255,255,255,0.14)',
-                    color: idx === 2 ? stampIconText : textColor,
+                    color: idx === arr.length - 1 ? stampIconText : textColor,
                   }}
                 >
                   {lvl}
@@ -397,7 +509,7 @@ export function LoyaltyCardPreview({
               Prepaid Wallet
             </div>
             <p className="text-3xl font-extrabold tabular-nums">
-              ${(prepaidBalanceCents / 100).toFixed(2)}
+              ₹{(prepaidBalanceCents / 100).toFixed(2)}
             </p>
           </div>
         )}
@@ -406,7 +518,7 @@ export function LoyaltyCardPreview({
           <div className="space-y-1 py-1">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-75">
               <Calendar className="h-3.5 w-3.5" style={{ color: labelAccent }} />
-              Monthly Allowance
+              {membershipPlanLabel || 'Membership Allowance'}
             </div>
             <p className="text-2xl font-extrabold">
               {membershipRemaining} / {membershipTotal} visits left
@@ -418,7 +530,7 @@ export function LoyaltyCardPreview({
           <div className="space-y-1 py-1">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-75">
               <Ticket className="h-3.5 w-3.5" style={{ color: labelAccent }} />
-              Bundle Credits
+              {visitPackName || 'Bundle Credits'}
             </div>
             <p className="text-2xl font-extrabold">
               {visitPackRemaining} of {visitPackTotal} remaining

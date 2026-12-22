@@ -17,7 +17,7 @@ interface OnboardingForm {
   contactPhone: string;
   websiteUrl: string;
   timezone: string;
-  averageTicketDollars: number;
+  averageTicketInr: number;
   googleReviewUrl: string;
   googleReviewThresholdVisits: number;
 }
@@ -40,7 +40,7 @@ export function OnboardingPage() {
       contactPhone: '',
       websiteUrl: '',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
-      averageTicketDollars: 12,
+      averageTicketInr: 100,
       googleReviewUrl: '',
       googleReviewThresholdVisits: 3,
     },
@@ -67,7 +67,7 @@ export function OnboardingPage() {
           contactPhone: cleanPhone,
           websiteUrl: values.websiteUrl.trim(),
           timezone: values.timezone,
-          averageTicketCents: Math.round((Number(values.averageTicketDollars) || 12) * 100),
+          averageTicketCents: Math.round((Number(values.averageTicketInr) || 100) * 100),
           googleReviewUrl: values.googleReviewUrl.trim(),
           googleReviewThresholdVisits: Number(values.googleReviewThresholdVisits) || 3,
         }),
@@ -142,11 +142,11 @@ export function OnboardingPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Timezone" {...register('timezone')} />
             <Input
-              label="Avg. Order Value ($)"
+              label="Avg. Order Value (₹)"
               type="number"
               min={1}
-              step="0.5"
-              {...register('averageTicketDollars', { valueAsNumber: true })}
+              step="1"
+              {...register('averageTicketInr', { valueAsNumber: true })}
             />
           </div>
 

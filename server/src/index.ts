@@ -7,7 +7,7 @@ async function bootstrap() {
   await connectDatabase();
   const app = createApp();
   app.listen(env.port, '0.0.0.0', () => {
-    logger.info(`FourthVisit API listening on port ${env.port}`, { env: env.nodeEnv });
+    logger.info(`LOYORA API listening on port ${env.port}`, { env: env.nodeEnv });
   });
 }
 

@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import type { BusinessCategory, CardType } from '@fourthvisit/shared';
+import {
+  getDefaultLevelTiers,
+  getDefaultPointsThresholds,
+  getDefaultSpinPrizes,
+  type BusinessCategory,
+  type CardType,
+} from '@fourthvisit/shared';
+import {
+  CardTypeConfigEditor,
+  type AllCardConfigs,
+} from '@/components/loyalty/CardTypeConfigEditor';
 import {
   REFERENCE_NINE_CARDS,
   WalletPassShowcaseCard,
   type ReferenceCardSlug,
 } from '@/components/marketing/WalletPassShowcaseCard';
+import { CardCoverflowStage } from '@/components/marketing/CardCoverflow';
 import { StorefrontWalkbyAnimation } from '@/components/marketing/StorefrontWalkbyAnimation';
 import {
   AddressAutocompleteInput,
@@ -191,6 +202,55 @@ export function SignupWizardPage() {
   const [swatch, setSwatch] = useState(COLOR_SWATCHES[SHOP_KINDS[3].swatchIndex]);
   const [hasCustomColor, setHasCustomColor] = useState(false);
   const [hasCustomOffer, setHasCustomOffer] = useState(false);
+  const [cardConfigs, setCardConfigs] = useState<AllCardConfigs>(() => ({
+    stampConfig: {
+      totalStamps: SHOP_KINDS[3].totalStamps,
+      rewardName: SHOP_KINDS[3].reward,
+      autoReset: true,
+      halfwayRewardEnabled: false,
+      halfwayRewardName: '',
+    },
+    spinToWinConfig: {
+      visitsRequiredPerSpin: 1,
+      prizes: getDefaultSpinPrizes(6),
+    },
+    pointsConfig: {
+      pointsPerVisit: 10,
+      pointsPerDollar: 1,
+      expirationDays: null,
+      thresholds: getDefaultPointsThresholds(),
+    },
+    levelsConfig: {
+      allowDowngrade: false,
+      tiers: getDefaultLevelTiers(),
+    },
+    prepaidConfig: {
+      currency: 'INR',
+      topUpBonusPercent: 10,
+      minTopUpCents: 50000,
+      allowNegativeBalance: false,
+    },
+    membershipConfig: {
+      cadence: 'monthly',
+      allowanceVisits: 8,
+      rolloverEnabled: false,
+      maxRolloverVisits: 2,
+      planLabel: 'VIP Club',
+    },
+    visitPackConfig: {
+      packSize: 10,
+      packPriceCents: 100000,
+      validityDays: 180,
+      packName: '10-Visit Pack',
+    },
+    couponConfig: {
+      discountType: 'percentage',
+      discountValue: 20,
+      couponTitle: '20% off a visit',
+      validityDays: 30,
+      singleUse: true,
+    },
+  }));
   const [logoPreview, setLogoPreview] = useState<string>('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [address, setAddress] = useState('');
@@ -229,6 +289,15 @@ export function SignupWizardPage() {
   const total = REFERENCE_NINE_CARDS.length;
   const activeRefCard = REFERENCE_NINE_CARDS[cardIndex];
   const shopKind = SHOP_KINDS[shopKindIdx];
+  const isCustomConfigSlug =
+    activeRefCard.slug !== 'stamp' && activeRefCard.slug !== 'challenge';
+
+  function updateCardConfigs(partial: Partial<AllCardConfigs>) {
+    setCardConfigs((prev) => ({ ...prev, ...partial }));
+  }
+
+  const topPointsThreshold = cardConfigs.pointsConfig.thresholds[0];
+  const lastTier = cardConfigs.levelsConfig.tiers[cardConfigs.levelsConfig.tiers.length - 1];
 
   const liveSpec = {
     ...activeRefCard,
@@ -238,21 +307,76 @@ export function SignupWizardPage() {
     accentColor: swatch.accent,
     logoText: (shopName || 'YB').slice(0, 2).toUpperCase(),
     logoUrl: logoPreview || undefined,
-    footerLeftValue: offer || shopKind.reward || activeRefCard.footerLeftValue,
-    totalStamps: activeRefCard.slug === 'stamp' ? stampCount : shopKind.totalStamps,
-    filledStamps: Math.min(
-      shopKind.filledStamps,
-      (activeRefCard.slug === 'stamp' ? stampCount : shopKind.totalStamps) - 1,
-    ),
-    stampIcon: shopKind.stampIcon,
-    topRightValue:
-      activeRefCard.slug === 'stamp'
-        ? `${Math.min(shopKind.filledStamps, stampCount - 1)}/${stampCount}`
-        : activeRefCard.topRightValue,
+    footerLeftValue:
+      activeRefCard.slug === 'spin_to_win'
+        ? `${cardConfigs.spinToWinConfig.prizes.length} prizes loaded`
+        : activeRefCard.slug === 'points'
+          ? `${topPointsThreshold?.pointsRequired ?? 100} pts`
+          : activeRefCard.slug === 'levels'
+            ? lastTier?.benefit ?? 'VIP perks'
+            : activeRefCard.slug === 'prepaid'
+              ? `+${cardConfigs.prepaidConfig.topUpBonusPercent}% extra`
+              : activeRefCard.slug === 'membership'
+                ? cardConfigs.membershipConfig.planLabel
+                : activeRefCard.slug === 'visit_pack'
+                  ? cardConfigs.visitPackConfig.packName
+                  : activeRefCard.slug === 'coupon'
+                    ? cardConfigs.couponConfig.couponTitle
+                    : offer || shopKind.reward || activeRefCard.footerLeftValue,
     footerMidValue:
       activeRefCard.slug === 'stamp'
         ? `${Math.max(0, stampCount - Math.min(shopKind.filledStamps, stampCount - 1))} to go`
-        : activeRefCard.footerMidValue,
+        : activeRefCard.slug === 'spin_to_win'
+          ? `Every ${cardConfigs.spinToWinConfig.visitsRequiredPerSpin} visit${cardConfigs.spinToWinConfig.visitsRequiredPerSpin === 1 ? '' : 's'}`
+          : activeRefCard.slug === 'points'
+            ? `${cardConfigs.pointsConfig.pointsPerDollar} pts / ₹1`
+            : activeRefCard.slug === 'membership'
+              ? cardConfigs.membershipConfig.cadence
+              : activeRefCard.slug === 'visit_pack'
+                ? `${cardConfigs.visitPackConfig.validityDays}d valid`
+                : activeRefCard.slug === 'coupon'
+                  ? `${cardConfigs.couponConfig.validityDays}d valid`
+                  : activeRefCard.footerMidValue,
+    totalStamps:
+      activeRefCard.slug === 'stamp'
+        ? stampCount
+        : activeRefCard.slug === 'spin_to_win'
+          ? Math.max(1, cardConfigs.spinToWinConfig.visitsRequiredPerSpin)
+          : activeRefCard.slug === 'visit_pack'
+            ? Math.min(12, cardConfigs.visitPackConfig.packSize)
+            : shopKind.totalStamps,
+    filledStamps: Math.min(
+      shopKind.filledStamps,
+      Math.max(
+        0,
+        (activeRefCard.slug === 'stamp'
+          ? stampCount
+          : activeRefCard.slug === 'spin_to_win'
+            ? Math.max(1, cardConfigs.spinToWinConfig.visitsRequiredPerSpin)
+            : shopKind.totalStamps) - 1,
+      ),
+    ),
+    stampIcon: shopKind.stampIcon,
+    topRightLabel:
+      activeRefCard.slug === 'spin_to_win' ? 'STAMPS' : activeRefCard.topRightLabel,
+    topRightValue:
+      activeRefCard.slug === 'stamp'
+        ? `${Math.min(shopKind.filledStamps, stampCount - 1)}/${stampCount}`
+        : activeRefCard.slug === 'spin_to_win'
+          ? `${Math.min(shopKind.filledStamps, Math.max(0, cardConfigs.spinToWinConfig.visitsRequiredPerSpin - 1))}/${cardConfigs.spinToWinConfig.visitsRequiredPerSpin}`
+          : activeRefCard.slug === 'levels'
+          ? lastTier?.name ?? 'Gold VIP'
+          : activeRefCard.slug === 'membership'
+            ? `${Math.max(1, cardConfigs.membershipConfig.allowanceVisits - 2)} of ${cardConfigs.membershipConfig.allowanceVisits}`
+            : activeRefCard.slug === 'visit_pack'
+              ? `${Math.max(1, cardConfigs.visitPackConfig.packSize - 3)}/${cardConfigs.visitPackConfig.packSize}`
+              : activeRefCard.topRightValue,
+    spinPrizes: cardConfigs.spinToWinConfig.prizes,
+    levelTiers: cardConfigs.levelsConfig.tiers,
+    pointsPreviewText: `${topPointsThreshold?.pointsRequired ?? 100} pts`,
+    prepaidPreviewText: `₹${Math.round(cardConfigs.prepaidConfig.minTopUpCents / 100)}`,
+    membershipPreviewText: `${Math.max(1, cardConfigs.membershipConfig.allowanceVisits - 2)} of ${cardConfigs.membershipConfig.allowanceVisits} visits`,
+    couponSubtitle: `Valid for ${cardConfigs.couponConfig.validityDays} days · ${cardConfigs.couponConfig.singleUse ? 'Single use' : 'Multi-use'}`,
   };
 
   function applyShopKind(nextIdx: number) {
@@ -268,13 +392,6 @@ export function SignupWizardPage() {
     if (!hasCustomStamps) {
       setStampCount(nextKind.totalStamps);
     }
-  }
-
-  function getOffset(idx: number) {
-    let diff = idx - cardIndex;
-    if (diff > total / 2) diff -= total;
-    if (diff < -total / 2) diff += total;
-    return diff;
   }
 
   const DRAG_STEP_PX = 28;
@@ -383,7 +500,7 @@ export function SignupWizardPage() {
           address: address || `${effectiveShopName} Main Street${pinCode ? ` (${pinCode})` : ''}`,
           contactPhone: whatsapp,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-          averageTicketCents: 1200,
+          averageTicketCents: 10000,
         }),
       });
 
@@ -450,19 +567,38 @@ export function SignupWizardPage() {
           contactInfo: email,
         },
         stampConfig: {
+          ...cardConfigs.stampConfig,
           totalStamps: activeRefCard.slug === 'stamp' ? stampCount : shopKind.totalStamps,
           rewardName: offer || shopKind.reward,
           autoReset: true,
           halfwayRewardEnabled: false,
         },
-        couponConfig: {
-          discountType: 'percentage',
-          discountValue: 20,
-          couponTitle: offer,
-          validityDays:
-            validity === '7 days' ? 7 : validity === '14 days' ? 14 : validity === '60 days' ? 60 : 30,
-          singleUse: true,
+        spinToWinConfig: cardConfigs.spinToWinConfig,
+        pointsConfig: cardConfigs.pointsConfig,
+        levelsConfig: cardConfigs.levelsConfig,
+        prepaidConfig: {
+          ...cardConfigs.prepaidConfig,
+          currency: 'INR',
         },
+        membershipConfig: cardConfigs.membershipConfig,
+        visitPackConfig: cardConfigs.visitPackConfig,
+        couponConfig:
+          activeRefCard.slug === 'coupon'
+            ? cardConfigs.couponConfig
+            : {
+                discountType: 'percentage',
+                discountValue: 20,
+                couponTitle: offer,
+                validityDays:
+                  validity === '7 days'
+                    ? 7
+                    : validity === '14 days'
+                      ? 14
+                      : validity === '60 days'
+                        ? 60
+                        : 30,
+                singleUse: true,
+              },
       };
 
       const existingPrograms = await apiRequest<Array<{ _id: string }>>('/loyalty-programs', {
@@ -515,61 +651,19 @@ export function SignupWizardPage() {
           <span className="mk-black">DO YOU WANT?</span>
         </h1>
 
-        <div
-          className="relative mx-auto mt-8 flex h-[430px] w-full max-w-[1160px] items-center justify-center"
-          style={{ perspective: '1300px' }}
-        >
-          {REFERENCE_NINE_CARDS.map((card, idx) => {
-            const offset = getOffset(idx);
-            const abs = Math.abs(offset);
-            const hidden = abs > 3;
-            const translateX = offset * 235;
-            const translateZ = -abs * 150;
-            const rotateY = offset === 0 ? 0 : offset > 0 ? -16 : 16;
-            const scale = offset === 0 ? 1 : Math.max(0.76, 1 - abs * 0.11);
+        <CardCoverflowStage
+          activeIndex={cardIndex}
+          onChangeIndex={setCardIndex}
+          className="mt-6 sm:mt-8"
+        />
 
-            return (
-              <div
-                key={card.slug}
-                onClick={() => setCardIndex(idx)}
-                role="button"
-                tabIndex={hidden ? -1 : 0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') setCardIndex(idx);
-                }}
-                aria-label={`Select ${card.title}`}
-                aria-hidden={hidden}
-                className={`absolute cursor-pointer transition-all duration-300 ease-out ${
-                  hidden ? 'pointer-events-none' : ''
-                }`}
-                style={{
-                  zIndex: hidden ? 0 : 20 - abs,
-                  opacity: hidden ? 0 : 1,
-                  transform: `translateX(${translateX}px) translateZ(${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
-                }}
-              >
-                <WalletPassShowcaseCard spec={card} />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none mt-1 h-12 overflow-hidden opacity-20 blur-[1px]"
-                  style={{
-                    transform: 'scaleY(-1)',
-                    maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.6), transparent)',
-                    WebkitMaskImage:
-                      'linear-gradient(to bottom, rgba(0,0,0,0.6), transparent)',
-                  }}
-                >
-                  <WalletPassShowcaseCard spec={card} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="mt-4 space-y-5 text-center">
+        <div className="mt-4 space-y-4 text-center sm:space-y-5">
           <div>
             <h2 className="font-sans text-2xl font-bold text-[#111111]">{activeRefCard.title}</h2>
             <p className="mt-1 text-sm text-[#5F5F59]">{activeRefCard.description}</p>
+            <p className="mt-1.5 text-[11px] font-medium text-[#5F5F59]/80 sm:hidden">
+              ← Swipe cards to explore ({cardIndex + 1}/{total}) →
+            </p>
           </div>
 
           <div className="flex items-center justify-center gap-3">
@@ -631,7 +725,12 @@ export function SignupWizardPage() {
         <div className="order-2 flex-1 rounded-t-[28px] bg-white px-5 pt-5 pb-7 shadow-[0_-12px_36px_rgba(17,17,17,0.08)] space-y-5 lg:order-1 lg:col-span-6 lg:flex-none lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none lg:space-y-6">
           <button
             type="button"
-            onClick={() => setStep((s) => Math.max(1, s - 1))}
+            onClick={() =>
+              setStep((s) => {
+                if (s === 7 && isCustomConfigSlug) return 5;
+                return Math.max(1, s - 1);
+              })
+            }
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5F5F59] hover:text-[#111111]"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back
@@ -805,8 +904,8 @@ export function SignupWizardPage() {
             </div>
           )}
 
-          {/* STEP 5: Offer */}
-          {step === 5 && (
+          {/* STEP 5: Offer (Stamp / Challenge) OR Full Card-Type Configuration */}
+          {step === 5 && !isCustomConfigSlug && (
             <div className="max-w-md space-y-5">
               <h1 className="text-[32px] font-extrabold tracking-tight text-[#111111]">
                 What is the reward or offer?
@@ -841,6 +940,50 @@ export function SignupWizardPage() {
               <button
                 type="button"
                 onClick={() => setStep(6)}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-[#B8F000] px-6 text-sm font-bold text-[#111111] hover:bg-[#C6FB2A]"
+              >
+                Next <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {step === 5 && isCustomConfigSlug && (
+            <div className="max-w-xl space-y-5">
+              <div>
+                <h1 className="text-[28px] font-extrabold tracking-tight text-[#111111] sm:text-[34px]">
+                  {activeRefCard.slug === 'spin_to_win'
+                    ? 'Set up your prize wheel'
+                    : activeRefCard.slug === 'points'
+                      ? 'How do customers earn points?'
+                      : activeRefCard.slug === 'levels'
+                        ? 'Set up your VIP levels'
+                        : activeRefCard.slug === 'prepaid'
+                          ? 'Configure your prepaid wallet'
+                          : activeRefCard.slug === 'membership'
+                            ? 'Set up your membership plan'
+                            : activeRefCard.slug === 'visit_pack'
+                              ? 'Configure your visit pack'
+                              : 'Create your coupon offer'}
+                </h1>
+                <p className="mt-1 text-sm text-[#5F5F59]">
+                  {activeRefCard.slug === 'spin_to_win'
+                    ? 'Choose how many options appear on the wheel, each prize, its win chance, and visits required per spin.'
+                    : 'Tailor the exact reward rules for this card type. You can always adjust them later.'}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#E3E3DD] bg-[#F4F3EE]/80 p-4">
+                <CardTypeConfigEditor
+                  cardType={mapSlugToBackendCardType(activeRefCard.slug)}
+                  configs={cardConfigs}
+                  onChange={updateCardConfigs}
+                  compact
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStep(7)}
                 className="inline-flex h-11 items-center gap-2 rounded-full bg-[#B8F000] px-6 text-sm font-bold text-[#111111] hover:bg-[#C6FB2A]"
               >
                 Next <ArrowRight className="h-4 w-4" />

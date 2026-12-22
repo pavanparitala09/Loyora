@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Check, Lock, Settings as SettingsIcon, ShieldCheck, Store, Wallet } from 'lucide-react';
+import { Bell, Check, MessageSquare, Send, Settings as SettingsIcon, ShieldCheck, Store, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
@@ -9,14 +9,52 @@ import { Badge } from '@/components/ui/Badge';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
-type SettingsTab = 'profile' | 'loyalty' | 'account' | 'notifications' | 'integrations';
+type SettingsTab = 'profile' | 'loyalty' | 'account' | 'notifications' | 'integrations' | 'contact';
+
+interface SupportMessageItem {
+  _id: string;
+  subject: string;
+  message: string;
+  status: 'open' | 'replied' | 'closed';
+  adminReply?: string;
+  repliedAt?: string | null;
+  createdAt: string;
+}
 
 export function SettingsPage() {
   const { user, refreshSession } = useAuth();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<SettingsTab>('profile');
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const [tab, setTab] = useState<SettingsTab>(
+    initialTab === 'contact' ? 'contact' : 'profile',
+  );
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [contactSubject, setContactSubject] = useState('');
+  const [contactBody, setContactBody] = useState('');
+  const [sendingSupport, setSendingSupport] = useState(false);
+
+  const { data: supportMessages = [], refetch: refetchSupport } = useQuery({
+    queryKey: ['support-messages'],
+    queryFn: () => apiRequest<SupportMessageItem[]>('/support/messages'),
+    enabled: tab === 'contact',
+  });
+
+  useEffect(() => {
+    const requested = searchParams.get('tab');
+    if (
+      requested === 'contact' ||
+      requested === 'profile' ||
+      requested === 'loyalty' ||
+      requested === 'account' ||
+      requested === 'notifications' ||
+      requested === 'integrations'
+    ) {
+      setTab(requested);
+    }
+  }, [searchParams]);
 
   const { data } = useQuery({
     queryKey: ['business-current'],
@@ -123,12 +161,43 @@ export function SettingsPage() {
     }
   }
 
+  async function sendSupportMessage(e: React.FormEvent) {
+    e.preventDefault();
+    const subject = contactSubject.trim();
+    const message = contactBody.trim();
+    if (subject.length < 3) {
+      setNotice({ ok: false, text: 'Subject must be at least 3 characters.' });
+      return;
+    }
+    if (message.length < 5) {
+      setNotice({ ok: false, text: 'Please enter a short message (at least 5 characters).' });
+      return;
+    }
+    setSendingSupport(true);
+    setNotice(null);
+    try {
+      await apiRequest('/support/messages', {
+        method: 'POST',
+        body: JSON.stringify({ subject, message }),
+      });
+      setContactSubject('');
+      setContactBody('');
+      await refetchSupport();
+      setNotice({ ok: true, text: 'Message sent to admin. You will be notified when they reply.' });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : 'Unable to send message' });
+    } finally {
+      setSendingSupport(false);
+    }
+  }
+
   const tabs: Array<{ id: SettingsTab; label: string; icon: typeof Store }> = [
     { id: 'profile', label: 'Business Profile', icon: Store },
     { id: 'loyalty', label: 'Loyalty Rules', icon: SettingsIcon },
     { id: 'account', label: 'Account & Roles', icon: ShieldCheck },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'integrations', label: 'Integrations', icon: Wallet },
+    { id: 'contact', label: 'Contact Admin', icon: MessageSquare },
   ];
 
   return (
@@ -352,6 +421,88 @@ export function SettingsPage() {
             <Badge variant="success">Connected</Badge>
           </div>
         </Card>
+      )}
+
+      {tab === 'contact' && (
+        <div className="space-y-4">
+          <Card className="space-y-4 p-5 sm:p-6">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#111111]">Contact Admin</h2>
+              <p className="mt-0.5 text-xs text-[#5F5F59]">
+                Need help with your account, billing, or card setup? Send a message directly to the
+                Loyora admin team.
+              </p>
+            </div>
+            <form onSubmit={sendSupportMessage} className="space-y-3">
+              <Input
+                label="Subject *"
+                required
+                minLength={3}
+                maxLength={120}
+                placeholder="e.g. Logo upload issue or billing question"
+                value={contactSubject}
+                onChange={(e) => setContactSubject(e.target.value)}
+              />
+              <Textarea
+                label="Message *"
+                required
+                minLength={5}
+                maxLength={2000}
+                rows={4}
+                placeholder="Describe how we can help…"
+                value={contactBody}
+                onChange={(e) => setContactBody(e.target.value)}
+              />
+              <Button type="submit" variant="primary" isLoading={sendingSupport}>
+                <Send className="h-4 w-4" />
+                Send Message to Admin
+              </Button>
+            </form>
+          </Card>
+
+          <Card className="space-y-3 p-5 sm:p-6">
+            <h3 className="text-sm font-bold text-[#111111]">
+              Your Sent Messages ({supportMessages.length})
+            </h3>
+            {supportMessages.length === 0 ? (
+              <p className="text-xs text-[#5F5F59]">No messages sent yet.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {supportMessages.map((m) => (
+                  <div
+                    key={m._id}
+                    className="space-y-2 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] p-4 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-bold text-[#111111]">{m.subject}</p>
+                      <Badge
+                        variant={
+                          m.status === 'replied'
+                            ? 'success'
+                            : m.status === 'closed'
+                              ? 'default'
+                              : 'warning'
+                        }
+                      >
+                        {m.status}
+                      </Badge>
+                    </div>
+                    <p className="whitespace-pre-wrap text-[#5F5F59]">{m.message}</p>
+                    <p className="text-[11px] text-[#5F5F59]/80">
+                      Sent {new Date(m.createdAt).toLocaleString()}
+                    </p>
+                    {m.adminReply && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
+                        <p className="font-bold">Admin reply</p>
+                        <p className="mt-0.5 whitespace-pre-wrap">{m.adminReply}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
       )}
     </div>
   );

@@ -88,7 +88,7 @@ staffRouter.post(
 
       await emailService.send({
         to: email,
-        subject: `You've been added to ${req.business!.name} on FourthVisit`,
+        subject: `You've been added to ${req.business!.name} on LOYORA`,
         text: `Hi ${name}, sign in with ${email} to operate the counter station for ${req.business!.name}.`,
       });
 

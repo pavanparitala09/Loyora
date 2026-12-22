@@ -36,6 +36,7 @@ import {
   AdminPaymentsPage,
   AdminSettingsPage,
   AdminSubscriptionsPage,
+  AdminSupportMessagesPage,
 } from '@/pages/admin/AdminOtherPages';
 
 import { OnboardingPage } from '@/pages/dashboard/OnboardingPage';
@@ -109,6 +110,7 @@ export function App() {
         <Route path="/admin/requests" element={<AdminRoute><AdminRequestsPage /></AdminRoute>} />
         <Route path="/admin/subscriptions" element={<AdminRoute><AdminSubscriptionsPage /></AdminRoute>} />
         <Route path="/admin/payments" element={<AdminRoute><AdminPaymentsPage /></AdminRoute>} />
+        <Route path="/admin/messages" element={<AdminRoute><AdminSupportMessagesPage /></AdminRoute>} />
         <Route path="/admin/logs" element={<AdminRoute><AdminActivityLogsPage /></AdminRoute>} />
         <Route path="/admin/settings" element={<AdminRoute><AdminSettingsPage /></AdminRoute>} />
 

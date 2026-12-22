@@ -145,7 +145,7 @@ export function CustomersPage() {
     if (!c) return 'None';
     if (c.cardType === 'stamp') return `${c.currentStamps} stamps`;
     if (c.cardType === 'points') return `${c.pointsBalance} pts`;
-    if (c.cardType === 'prepaid') return `$${(c.prepaidBalanceCents / 100).toFixed(2)}`;
+    if (c.cardType === 'prepaid') return `₹${(c.prepaidBalanceCents / 100).toFixed(2)}`;
     if (c.cardType === 'spin_to_win') return `${c.spinCredits} spins`;
     if (c.cardType === 'membership') return `${c.membershipVisitsRemaining} left`;
     if (c.cardType === 'visit_pack') return `${c.visitPackRemaining} left`;

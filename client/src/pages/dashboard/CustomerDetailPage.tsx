@@ -1,8 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Gift, Stamp, Wallet } from 'lucide-react';
+import { ChevronLeft, Gift, Sparkles, Stamp, Wallet } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
+import { SpinWheel } from '@/components/loyalty/SpinWheel';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
+import type {
+  CouponConfig,
+  LevelsConfig,
+  MembershipConfig,
+  PointsConfig,
+  PrepaidConfig,
+  SpinToWinConfig,
+  VisitPackConfig,
+} from '@fourthvisit/shared';
 
 interface PopulatedProgram {
   _id: string;
@@ -17,10 +29,13 @@ interface PopulatedProgram {
     totalStamps: number;
     rewardName: string;
   };
-  pointsConfig?: { pointsPerDollar: number };
-  membershipConfig?: { allowanceVisits: number };
-  visitPackConfig?: { packSize: number };
-  couponConfig?: { couponTitle: string };
+  spinToWinConfig?: SpinToWinConfig;
+  pointsConfig?: PointsConfig;
+  levelsConfig?: LevelsConfig;
+  prepaidConfig?: PrepaidConfig;
+  membershipConfig?: MembershipConfig;
+  visitPackConfig?: VisitPackConfig;
+  couponConfig?: CouponConfig;
 }
 
 interface DetailCard {
@@ -34,8 +49,13 @@ interface DetailCard {
   currentTierName?: string;
   prepaidBalanceCents: number;
   spinCredits: number;
+  visitsTowardSpin?: number;
   membershipVisitsRemaining: number;
+  membershipPeriodEnd?: string;
   visitPackRemaining: number;
+  visitPackExpiresAt?: string;
+  couponRedeemedAt?: string;
+  couponExpiresAt?: string;
   appleWalletRegisteredDevices?: Array<{ deviceLibraryIdentifier: string }>;
   googleWalletObjectId?: string;
   programId?: PopulatedProgram;
@@ -201,22 +221,27 @@ function formatLastSeenSubtitle(
   return `${totalVisits} ${visitWord}${intervalPart}.${lastSeenPart}`;
 }
 
-function formatCurrency(cents: number, currency = 'USD'): string {
-  const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : '$';
-  const whole = cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
-  return `${symbol}${whole}`;
+function formatCurrency(cents: number): string {
+  const amount = cents / 100;
+  const formatted =
+    cents % 100 === 0
+      ? amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+      : amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `₹${formatted}`;
 }
 
 function StampStripVisual({
   totalStamps,
   currentStamps,
   accentColor,
+  finalSlotIcon = 'gift',
 }: {
   totalStamps: number;
   currentStamps: number;
   accentColor: string;
+  finalSlotIcon?: 'gift' | 'wheel';
 }) {
-  const slots = Math.max(2, Math.min(20, totalStamps));
+  const slots = Math.max(1, Math.min(20, totalStamps));
   const filled = Math.max(0, Math.min(slots, currentStamps));
   const cols = slots <= 6 ? slots : Math.ceil(slots / 2);
   const rows = slots <= 6 ? 1 : 2;
@@ -304,34 +329,46 @@ function StampStripVisual({
                   strokeDasharray="6 5"
                 />
                 <g transform="translate(-18,-18) scale(1.5)">
-                  <rect
-                    x="4"
-                    y="10"
-                    width="16"
-                    height="11"
-                    rx="1.5"
-                    fill="none"
-                    stroke="#1A1A1A"
-                    strokeWidth="1.8"
-                  />
-                  <rect
-                    x="2"
-                    y="6"
-                    width="20"
-                    height="4"
-                    rx="1"
-                    fill="none"
-                    stroke="#1A1A1A"
-                    strokeWidth="1.8"
-                  />
-                  <line
-                    x1="12"
-                    y1="6"
-                    x2="12"
-                    y2="21"
-                    stroke="#1A1A1A"
-                    strokeWidth="1.8"
-                  />
+                  {finalSlotIcon === 'wheel' ? (
+                    <path
+                      d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z"
+                      fill="none"
+                      stroke="#1A1A1A"
+                      strokeWidth="1.8"
+                      strokeLinejoin="round"
+                    />
+                  ) : (
+                    <>
+                      <rect
+                        x="4"
+                        y="10"
+                        width="16"
+                        height="11"
+                        rx="1.5"
+                        fill="none"
+                        stroke="#1A1A1A"
+                        strokeWidth="1.8"
+                      />
+                      <rect
+                        x="2"
+                        y="6"
+                        width="20"
+                        height="4"
+                        rx="1"
+                        fill="none"
+                        stroke="#1A1A1A"
+                        strokeWidth="1.8"
+                      />
+                      <line
+                        x1="12"
+                        y1="6"
+                        x2="12"
+                        y2="21"
+                        stroke="#1A1A1A"
+                        strokeWidth="1.8"
+                      />
+                    </>
+                  )}
                 </g>
               </g>
             );
@@ -461,20 +498,89 @@ export function CustomerDetailPage() {
           bypassCooldown: true,
         }),
       });
-      setToast({
-        ok: true,
-        text:
-          stampCount === 1
-            ? `Gave ${data?.customer.firstName ?? 'customer'} 1 stamp!`
-            : `Gave ${data?.customer.firstName ?? 'customer'} ${stampCount} stamps!`,
-      });
+      const who = data?.customer.firstName ?? 'customer';
+      const msg =
+        primaryCard.cardType === 'spin_to_win'
+          ? stampCount === 1
+            ? `Gave ${who} 1 stamp!`
+            : `Gave ${who} ${stampCount} stamps!`
+          : primaryCard.cardType === 'points'
+            ? `Awarded points to ${who}!`
+            : primaryCard.cardType === 'membership'
+              ? `Checked in ${who} (-1 membership visit).`
+              : primaryCard.cardType === 'visit_pack'
+                ? `Used 1 bundle visit for ${who}.`
+                : primaryCard.cardType === 'coupon'
+                  ? `Coupon redeemed for ${who}!`
+                  : primaryCard.cardType === 'levels' || primaryCard.cardType === 'prepaid'
+                    ? `Recorded visit for ${who}!`
+                    : stampCount === 1
+                      ? `Gave ${who} 1 stamp!`
+                      : `Gave ${who} ${stampCount} stamps!`;
+      setToast({ ok: true, text: msg });
       await queryClient.invalidateQueries({ queryKey: ['customers'] });
       await refetch();
     } catch (err) {
       setToast({
         ok: false,
-        text: err instanceof Error ? err.message : 'Unable to add stamp',
+        text: err instanceof Error ? err.message : 'Unable to update card',
       });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function grantBonusSpin() {
+    if (!primaryCard || busy) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      await apiRequest(`/loyalty-cards/${primaryCard._id}/grant-spin`, {
+        method: 'POST',
+        body: JSON.stringify({ count: 1 }),
+      });
+      setToast({ ok: true, text: `Awarded 1 bonus spin credit to ${data?.customer.firstName ?? 'customer'}!` });
+      await queryClient.invalidateQueries({ queryKey: ['customers'] });
+      await refetch();
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Unable to award spin' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function redeemPointsThreshold(thresholdId: string, rewardLabel: string) {
+    if (!primaryCard || busy) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      await apiRequest(`/loyalty-cards/${primaryCard._id}/redeem-points`, {
+        method: 'POST',
+        body: JSON.stringify({ thresholdId }),
+      });
+      setToast({ ok: true, text: `Redeemed points reward: ${rewardLabel}!` });
+      await queryClient.invalidateQueries({ queryKey: ['customers'] });
+      await refetch();
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Unable to redeem points reward' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reloadVisitPack() {
+    if (!primaryCard || busy) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      await apiRequest(`/loyalty-cards/${primaryCard._id}/visit-pack/reload`, {
+        method: 'POST',
+      });
+      setToast({ ok: true, text: 'Visit pack reloaded!' });
+      await queryClient.invalidateQueries({ queryKey: ['customers'] });
+      await refetch();
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Unable to reload pack' });
     } finally {
       setBusy(false);
     }
@@ -508,7 +614,7 @@ export function CustomerDetailPage() {
     try {
       await apiRequest(`/loyalty-cards/${primaryCard._id}/prepaid/topup`, {
         method: 'POST',
-        body: JSON.stringify({ amountCents: 2500 }),
+        body: JSON.stringify({ amountCents: 10000 }),
       });
       setToast({ ok: true, text: 'Prepaid balance topped up!' });
       await queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -541,13 +647,67 @@ export function CustomerDetailPage() {
     }
   }
 
-  const [adjustDelta, setAdjustDelta] = useState(1);
-  const [adjustReason, setAdjustReason] = useState('');
+  const [removeCount, setRemoveCount] = useState(1);
+  const [removeReason, setRemoveReason] = useState('');
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
+  const [spinModalOpen, setSpinModalOpen] = useState(false);
+  const [wheelRotation, setWheelRotation] = useState(0);
+  const [isSpinning, setIsSpinning] = useState(false);
+  const [ownerWonPrize, setOwnerWonPrize] = useState<{ label: string; code: string } | null>(null);
 
-  async function submitStampAdjustment(e: React.FormEvent) {
+  async function handleOwnerSpin() {
+    if (!primaryCard || isSpinning) return;
+    setOwnerWonPrize(null);
+    setToast(null);
+    try {
+      const res = await apiRequest<{
+        prize: { id: string; label: string };
+        redemption: { redemptionCode: string };
+      }>(`/loyalty-cards/${primaryCard._id}/spin`, { method: 'POST' });
+
+      const prizes = program?.spinToWinConfig?.prizes ?? [];
+      const winningIdx = Math.max(
+        0,
+        prizes.findIndex((p) => p.id === res.prize.id || p.label === res.prize.label),
+      );
+      const count = Math.max(2, prizes.length);
+      const sliceAngle = 360 / count;
+      const targetCenter = winningIdx * sliceAngle + sliceAngle / 2;
+      const targetRemainder = (360 - targetCenter) % 360;
+      const currentRemainder = ((wheelRotation % 360) + 360) % 360;
+      const delta = ((targetRemainder - currentRemainder + 360) % 360) + 360 * 5;
+
+      setIsSpinning(true);
+      setWheelRotation((prev) => prev + delta);
+      window.setTimeout(() => {
+        setIsSpinning(false);
+        setOwnerWonPrize({ label: res.prize.label, code: res.redemption.redemptionCode });
+        setToast({
+          ok: true,
+          text: `Won ${res.prize.label} (Code: ${res.redemption.redemptionCode})! Card restarted at 0/${program?.spinToWinConfig?.visitsRequiredPerSpin ?? 1}.`,
+        });
+        void queryClient.invalidateQueries({ queryKey: ['customers'] });
+        void refetch();
+      }, 3650);
+    } catch (err) {
+      setIsSpinning(false);
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Unable to spin wheel' });
+    }
+  }
+
+  async function submitRemoveStamp(e: React.FormEvent) {
     e.preventDefault();
     if (!primaryCard || !data) return;
+    const count = Math.max(1, Math.min(20, Math.round(Number(removeCount) || 1)));
+    const reason = removeReason.trim();
+    if (reason.length <= 2) {
+      setToast({ ok: false, text: 'Please enter a short note (more than 2 characters).' });
+      return;
+    }
+    if (primaryCard.currentStamps <= 0) {
+      setToast({ ok: false, text: 'No stamps available to remove.' });
+      return;
+    }
     setBusy(true);
     setToast(null);
     try {
@@ -555,18 +715,19 @@ export function CustomerDetailPage() {
         method: 'POST',
         body: JSON.stringify({
           cardId: primaryCard._id,
-          delta: adjustDelta,
-          reason: adjustReason,
+          delta: -count,
+          reason,
         }),
       });
-      setAdjustReason('');
+      setRemoveReason('');
+      setRemoveCount(1);
       setToast({
         ok: true,
-        text: `${adjustDelta > 0 ? '+' : ''}${adjustDelta} stamp adjustment recorded.`,
+        text: `Removed ${count} ${count === 1 ? 'stamp' : 'stamps'}.`,
       });
       await queryClient.invalidateQueries({ queryKey: ['customer-detail', id] });
     } catch (err) {
-      setToast({ ok: false, text: err instanceof Error ? err.message : 'Adjustment failed' });
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Unable to remove stamp' });
     } finally {
       setBusy(false);
     }
@@ -629,11 +790,16 @@ export function CustomerDetailPage() {
   }
 
   const { customer, business, redemptions, visits } = data;
-  const totalStamps = program?.stampConfig?.totalStamps ?? 8;
+  const isSpinCard = primaryCard?.cardType === 'spin_to_win';
+  const totalStamps = isSpinCard
+    ? Math.max(1, program?.spinToWinConfig?.visitsRequiredPerSpin ?? 1)
+    : (program?.stampConfig?.totalStamps ?? 8);
   const rewardName = program?.stampConfig?.rewardName ?? 'Free reward';
   const currentStamps = primaryCard?.currentStamps ?? 0;
   const remainingStamps = Math.max(0, totalStamps - currentStamps);
   const rewardReady = primaryCard?.cardType === 'stamp' && currentStamps >= totalStamps;
+  const spinReady =
+    isSpinCard && ((primaryCard?.spinCredits ?? 0) >= 1 || currentStamps >= totalStamps);
   const stampAccent =
     program?.appearance?.secondaryColor && program.appearance.secondaryColor !== '#B8F000'
       ? program.appearance.secondaryColor
@@ -643,10 +809,14 @@ export function CustomerDetailPage() {
     customer.totalSpentCents > 0
       ? customer.totalSpentCents
       : visits.reduce((sum, v) => sum + (v.amountSpentCents || 0), 0);
+  const isLegacyDefaultTicket =
+    business?.currency === 'USD' && business?.averageTicketCents === 1200;
+  const effectiveAvgTicketCents =
+    !business?.averageTicketCents || isLegacyDefaultTicket ? 10000 : business.averageTicketCents;
   const estimatedSpendCents =
     recordedSpendCents > 0
       ? recordedSpendCents
-      : customer.totalVisits * (business?.averageTicketCents ?? 1200);
+      : customer.totalVisits * effectiveAvgTicketCents;
 
   const birthdayLabel =
     customer.birthdayMonth && customer.birthdayDay
@@ -737,12 +907,11 @@ export function CustomerDetailPage() {
                       {primaryCard.cardType.replace(/_/g, ' ')}
                     </div>
                     <div className="font-display mt-0.5 truncate text-[34px] font-extrabold leading-none">
-                      {primaryCard.cardType === 'stamp' && `${currentStamps}/${totalStamps}`}
+                      {(primaryCard.cardType === 'stamp' || primaryCard.cardType === 'spin_to_win') &&
+                        `${currentStamps}/${totalStamps}`}
                       {primaryCard.cardType === 'points' && `${primaryCard.pointsBalance} pts`}
                       {primaryCard.cardType === 'prepaid' &&
-                        formatCurrency(primaryCard.prepaidBalanceCents, business?.currency)}
-                      {primaryCard.cardType === 'spin_to_win' &&
-                        `${primaryCard.spinCredits} spins`}
+                        formatCurrency(primaryCard.prepaidBalanceCents)}
                       {primaryCard.cardType === 'membership' &&
                         `${primaryCard.membershipVisitsRemaining} left`}
                       {primaryCard.cardType === 'visit_pack' &&
@@ -756,19 +925,68 @@ export function CustomerDetailPage() {
                       ? rewardReady
                         ? 'Reward ready!'
                         : `${remainingStamps} to go`
-                      : primaryCard.status}
+                      : primaryCard.cardType === 'spin_to_win'
+                        ? spinReady
+                          ? 'Spin ready!'
+                          : `${remainingStamps} to spin`
+                        : primaryCard.status}
                   </span>
                 </div>
 
-                {primaryCard.cardType === 'stamp' ? (
+                {primaryCard.cardType === 'stamp' || primaryCard.cardType === 'spin_to_win' ? (
                   <StampStripVisual
                     totalStamps={totalStamps}
                     currentStamps={currentStamps}
                     accentColor={stampAccent}
+                    finalSlotIcon={primaryCard.cardType === 'spin_to_win' ? 'wheel' : 'gift'}
                   />
+                ) : primaryCard.cardType === 'points' && program?.pointsConfig?.thresholds?.length ? (
+                  <div className="space-y-2 border-y border-black/10 bg-white/70 px-5 py-4">
+                    {program.pointsConfig.thresholds.map((t) => {
+                      const canRedeem = primaryCard.pointsBalance >= t.pointsRequired;
+                      return (
+                        <div
+                          key={t.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-black/10 bg-white px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-bold">{t.rewardName}</p>
+                            <p className="text-[#5F5F59]">{t.pointsRequired} pts</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canRedeem || busy}
+                            onClick={() => void redeemPointsThreshold(t.id, t.rewardName)}
+                            className="shrink-0 rounded-full bg-[#111111] px-3 py-1 text-[11px] font-bold text-white disabled:opacity-35"
+                          >
+                            Redeem
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <div className="border-y border-black/10 bg-white/60 px-5 py-6 text-sm text-[#1A1A1A]">
-                    Program: <strong>{program?.name ?? primaryCard.cardType}</strong>
+                  <div className="border-y border-black/10 bg-white/60 px-5 py-5 text-sm text-[#1A1A1A]">
+                    <p>
+                      Program: <strong>{program?.name ?? primaryCard.cardType}</strong>
+                    </p>
+                    {primaryCard.cardType === 'membership' && program?.membershipConfig && (
+                      <p className="mt-1 text-xs text-[#5F5F59]">
+                        {program.membershipConfig.planLabel} · {program.membershipConfig.cadence}
+                      </p>
+                    )}
+                    {primaryCard.cardType === 'visit_pack' && program?.visitPackConfig && (
+                      <p className="mt-1 text-xs text-[#5F5F59]">
+                        {program.visitPackConfig.packName} ·{' '}
+                        {primaryCard.visitPackRemaining}/{program.visitPackConfig.packSize} left
+                      </p>
+                    )}
+                    {primaryCard.cardType === 'coupon' && program?.couponConfig && (
+                      <p className="mt-1 text-xs text-[#5F5F59]">
+                        {program.couponConfig.couponTitle} ·{' '}
+                        {primaryCard.couponRedeemedAt ? 'Already redeemed' : 'Ready to redeem'}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -777,13 +995,27 @@ export function CustomerDetailPage() {
                     className="text-[11px] font-semibold uppercase tracking-[0.08em]"
                     style={{ color: stampAccent }}
                   >
-                    Reward
+                    {primaryCard.cardType === 'spin_to_win'
+                      ? 'Wheel'
+                      : primaryCard.cardType === 'coupon'
+                        ? 'Offer'
+                        : 'Reward'}
                   </div>
-                  <div className="mt-0.5 truncate text-[15px] font-medium">{rewardName}</div>
+                  <div className="mt-0.5 truncate text-[15px] font-medium">
+                    {primaryCard.cardType === 'spin_to_win'
+                      ? `${program?.spinToWinConfig?.prizes?.length ?? 0} configurable prizes`
+                      : primaryCard.cardType === 'coupon'
+                        ? program?.couponConfig?.couponTitle ?? rewardName
+                        : primaryCard.cardType === 'levels'
+                          ? program?.levelsConfig?.tiers?.find((t) => t.name === primaryCard.currentTierName)?.benefit ?? rewardName
+                          : primaryCard.cardType === 'points'
+                            ? program?.pointsConfig?.thresholds?.[0]?.rewardName ?? rewardName
+                            : rewardName}
+                  </div>
                 </div>
               </section>
 
-              {/* Lime Quick Stamp Action Bar */}
+              {/* Lime Quick Action Bar (Card-Type Aware) */}
               <section className="space-y-2.5 rounded-[24px] bg-[#B8F000] p-4 lg:p-5">
                 {primaryCard.cardType === 'prepaid' ? (
                   <div className="flex gap-2">
@@ -794,7 +1026,7 @@ export function CustomerDetailPage() {
                       className="inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-[#111111] px-5 text-base font-bold text-white transition hover:bg-[#222222] active:scale-[0.98] disabled:opacity-50 lg:h-[68px]"
                     >
                       <Wallet className="h-5 w-5" />
-                      Top up $25
+                      Top up ₹100
                     </button>
                     <button
                       type="button"
@@ -805,17 +1037,106 @@ export function CustomerDetailPage() {
                       Record visit
                     </button>
                   </div>
-                ) : (
-                  <>
+                ) : primaryCard.cardType === 'spin_to_win' ? (
+                  <div className="space-y-2.5">
                     <div className="flex gap-2">
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void giveStamps(1)}
-                        className="inline-flex h-14 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#111111] px-4 text-[18px] font-bold text-white transition hover:bg-[#242424] active:scale-[0.98] disabled:opacity-50 lg:h-[72px] lg:text-[20px]"
+                        className="inline-flex h-14 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#111111] px-4 text-[18px] font-bold text-white transition hover:bg-[#242424] active:scale-[0.98] disabled:opacity-50 lg:h-[68px]"
                       >
                         <Stamp className="h-5 w-5" />
                         Give a stamp
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void giveStamps(2)}
+                        aria-label="Give 2 stamps"
+                        className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-[18px] font-bold text-[#111111] transition hover:border-black/30 disabled:opacity-50 lg:h-[68px] lg:w-16"
+                      >
+                        +2
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void giveStamps(3)}
+                        aria-label="Give 3 stamps"
+                        className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-[18px] font-bold text-[#111111] transition hover:border-black/30 disabled:opacity-50 lg:h-[68px] lg:w-16"
+                      >
+                        +3
+                      </button>
+                    </div>
+                    {spinReady ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setOwnerWonPrize(null);
+                          setSpinModalOpen(true);
+                        }}
+                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-[#111111] shadow-xs transition hover:bg-[#F1F1ED] disabled:opacity-50"
+                      >
+                        <Sparkles className="h-4 w-4 text-amber-600" />
+                        Spin the Wheel &amp; Restart Card
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void grantBonusSpin()}
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-black/15 bg-white/85 px-4 text-xs font-bold text-[#111111] transition hover:bg-white disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Unlock Bonus Spin Now
+                      </button>
+                    )}
+                  </div>
+                ) : primaryCard.cardType === 'visit_pack' ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || primaryCard.visitPackRemaining < 1}
+                      onClick={() => void giveStamps(1)}
+                      className="inline-flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-[#111111] px-4 text-base font-bold text-white transition hover:bg-[#242424] disabled:opacity-50"
+                    >
+                      Use 1 visit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void reloadVisitPack()}
+                      className="inline-flex h-14 items-center justify-center rounded-full border border-black/15 bg-white px-5 text-sm font-bold text-[#111111] transition hover:border-black/40 disabled:opacity-50"
+                    >
+                      Reload pack
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          (primaryCard.cardType === 'coupon' && Boolean(primaryCard.couponRedeemedAt)) ||
+                          (primaryCard.cardType === 'membership' && primaryCard.membershipVisitsRemaining < 1)
+                        }
+                        onClick={() => void giveStamps(1)}
+                        className="inline-flex h-14 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#111111] px-4 text-[18px] font-bold text-white transition hover:bg-[#242424] active:scale-[0.98] disabled:opacity-50 lg:h-[72px] lg:text-[20px]"
+                      >
+                        <Stamp className="h-5 w-5" />
+                        {primaryCard.cardType === 'points'
+                          ? 'Award points'
+                          : primaryCard.cardType === 'membership'
+                            ? 'Check in (-1 visit)'
+                            : primaryCard.cardType === 'coupon'
+                              ? primaryCard.couponRedeemedAt
+                                ? 'Coupon redeemed'
+                                : 'Redeem coupon'
+                              : primaryCard.cardType === 'levels'
+                                ? 'Record visit'
+                                : 'Give a stamp'}
                       </button>
                       {primaryCard.cardType === 'stamp' && (
                         <>
@@ -887,7 +1208,7 @@ export function CustomerDetailPage() {
                 Spent with you
               </dt>
               <dd className="font-display truncate text-[48px] font-extrabold leading-[0.9] tabular-nums lg:text-[76px]">
-                {formatCurrency(estimatedSpendCents, business?.currency)}
+                {formatCurrency(estimatedSpendCents)}
               </dd>
             </div>
           </dl>
@@ -1011,41 +1332,63 @@ export function CustomerDetailPage() {
             </div>
           </div>
 
-          {/* Mandatory-Reason Adjustment + Event History + Internal Notes */}
+          {/* Remove Stamp + Internal Notes */}
           <div className="grid gap-4 lg:grid-cols-2">
-            {primaryCard && (
+            {primaryCard && (primaryCard.cardType === 'stamp' || primaryCard.cardType === 'spin_to_win') ? (
               <section className="rounded-[24px] border border-[#E3E3DD] bg-white p-5">
-                <h2 className="text-base font-bold">Manual Stamp Adjustment (Audited)</h2>
+                <h2 className="text-base font-bold">Remove Stamp</h2>
                 <p className="mt-0.5 text-xs text-[#5F5F59]">
-                  Add or remove stamps with a required reason recorded in the ledger.
+                  {currentStamps > 0
+                    ? 'Remove stamps from this card with a short note (min 3 characters).'
+                    : 'This card currently has 0 stamps to remove.'}
                 </p>
-                <form onSubmit={submitStampAdjustment} className="mt-3 space-y-2.5">
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      min={-20}
-                      max={20}
-                      value={adjustDelta}
-                      onChange={(e) => setAdjustDelta(Number(e.target.value))}
-                      className="h-9 w-24 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] px-3 text-xs font-bold"
-                    />
+                <form onSubmit={submitRemoveStamp} className="mt-3 space-y-2.5">
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="flex items-center gap-1.5">
+                      {[1, 2, 3].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          disabled={busy || currentStamps < n}
+                          onClick={() => setRemoveCount(n)}
+                          className={`h-10 w-10 shrink-0 rounded-xl border text-xs font-bold transition disabled:opacity-40 ${
+                            removeCount === n
+                              ? 'border-[#111111] bg-[#111111] text-white'
+                              : 'border-[#E3E3DD] bg-[#F4F3EE] text-[#111111]'
+                          }`}
+                        >
+                          -{n}
+                        </button>
+                      ))}
+                      <input
+                        type="number"
+                        aria-label="Stamps to remove"
+                        min={1}
+                        max={Math.max(1, Math.min(20, currentStamps))}
+                        disabled={busy || currentStamps <= 0}
+                        value={removeCount}
+                        onChange={(e) => setRemoveCount(Number(e.target.value))}
+                        className="h-10 w-16 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] px-2.5 text-center text-xs font-bold disabled:opacity-40"
+                      />
+                    </div>
                     <input
                       type="text"
                       required
                       minLength={3}
-                      placeholder="Mandatory reason (e.g. Missed scan at counter)…"
-                      value={adjustReason}
-                      onChange={(e) => setAdjustReason(e.target.value)}
-                      className="h-9 flex-1 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] px-3 text-xs"
+                      disabled={busy || currentStamps <= 0}
+                      placeholder="Note (min 3 characters, e.g. Wrong scan)…"
+                      value={removeReason}
+                      onChange={(e) => setRemoveReason(e.target.value)}
+                      className="h-10 flex-1 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE] px-3 text-xs disabled:opacity-40"
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="submit"
-                      disabled={busy}
-                      className="rounded-xl bg-[#111111] px-4 py-2 text-xs font-bold text-white"
+                      disabled={busy || currentStamps <= 0 || removeReason.trim().length <= 2}
+                      className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-45"
                     >
-                      Apply Adjustment
+                      Remove {Math.max(1, removeCount)} {removeCount === 1 ? 'Stamp' : 'Stamps'}
                     </button>
                     <button
                       type="button"
@@ -1057,6 +1400,21 @@ export function CustomerDetailPage() {
                     </button>
                   </div>
                 </form>
+              </section>
+            ) : (
+              <section className="rounded-[24px] border border-[#E3E3DD] bg-white p-5">
+                <h2 className="text-base font-bold">Account Controls</h2>
+                <p className="mt-0.5 text-xs text-[#5F5F59]">
+                  Suspend or reactivate this customer&apos;s loyalty access.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void toggleSuspend()}
+                  className="mt-3 rounded-xl border border-[#E3E3DD] px-4 py-2 text-xs font-bold text-[#111111]"
+                >
+                  {customer.status === 'suspended' ? 'Reactivate Account' : 'Suspend Account'}
+                </button>
               </section>
             )}
 
@@ -1097,6 +1455,62 @@ export function CustomerDetailPage() {
           </div>
         </div>
       </div>
+      <Modal
+        open={spinModalOpen}
+        onClose={() => {
+          if (!isSpinning) setSpinModalOpen(false);
+        }}
+        title="Spin the Prize Wheel"
+        description={`Spin for ${customer.firstName}. After spinning, their stamp card restarts automatically at 0/${totalStamps}.`}
+      >
+        <div className="flex flex-col items-center gap-4 py-2">
+          <SpinWheel
+            prizes={program?.spinToWinConfig?.prizes ?? []}
+            rotationDeg={wheelRotation}
+            isSpinning={isSpinning}
+            size="lg"
+          />
+
+          {ownerWonPrize ? (
+            <div className="w-full rounded-2xl border-2 border-[#111111] bg-[#B8F000] p-4 text-center">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#111111]/70">
+                Prize Won!
+              </p>
+              <p className="font-display mt-1 text-2xl font-black text-[#111111]">
+                {ownerWonPrize.label}
+              </p>
+              <p className="mt-1 font-mono text-xs font-bold text-[#111111]">
+                Voucher Code: {ownerWonPrize.code}
+              </p>
+              <p className="mt-1.5 text-[11px] font-semibold text-[#111111]/75">
+                Card restarted at 0/{totalStamps} stamps.
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                onClick={() => setSpinModalOpen(false)}
+              >
+                Done
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="primary"
+              className="w-full max-w-xs"
+              disabled={
+                isSpinning ||
+                !spinReady ||
+                (program?.spinToWinConfig?.prizes?.length ?? 0) < 2
+              }
+              onClick={() => void handleOwnerSpin()}
+            >
+              <Sparkles className="h-4 w-4" />
+              {isSpinning ? 'Spinning…' : 'Spin Now'}
+            </Button>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

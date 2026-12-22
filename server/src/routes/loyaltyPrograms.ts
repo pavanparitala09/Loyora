@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { loyaltyProgramSchema } from '@fourthvisit/shared';
+import {
+  getDefaultLevelTiers,
+  getDefaultPointsThresholds,
+  getDefaultSpinPrizes,
+  loyaltyProgramSchema,
+} from '@fourthvisit/shared';
 import { LoyaltyProgram } from '../models/index.js';
 import { billingService } from '../services/billingService.js';
 import { requireAuth, requireRole, requireTenantAccess } from '../middleware/auth.js';
@@ -44,11 +49,32 @@ loyaltyProgramsRouter.post(
     try {
       const program = await runInTransaction(async (session) => {
         await billingService.assertAndLockCardCreationSlot(req.business!._id, session);
+        const body = { ...req.body };
+        if (body.cardType === 'spin_to_win' && (!body.spinToWinConfig || !body.spinToWinConfig.prizes?.length)) {
+          body.spinToWinConfig = {
+            visitsRequiredPerSpin: body.spinToWinConfig?.visitsRequiredPerSpin ?? 1,
+            prizes: getDefaultSpinPrizes(6),
+          };
+        }
+        if (body.cardType === 'points' && (!body.pointsConfig || !body.pointsConfig.thresholds?.length)) {
+          body.pointsConfig = {
+            pointsPerVisit: body.pointsConfig?.pointsPerVisit ?? 10,
+            pointsPerDollar: body.pointsConfig?.pointsPerDollar ?? 1,
+            expirationDays: body.pointsConfig?.expirationDays ?? null,
+            thresholds: getDefaultPointsThresholds(),
+          };
+        }
+        if (body.cardType === 'levels' && (!body.levelsConfig || !body.levelsConfig.tiers?.length)) {
+          body.levelsConfig = {
+            allowDowngrade: body.levelsConfig?.allowDowngrade ?? false,
+            tiers: getDefaultLevelTiers(),
+          };
+        }
         const [created] = await LoyaltyProgram.create(
           [
             {
               businessId: req.business!._id,
-              ...req.body,
+              ...body,
               isActive: true,
             },
           ],

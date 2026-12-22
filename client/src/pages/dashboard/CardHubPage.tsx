@@ -39,7 +39,7 @@ export function CardHubPage({ defaultTab = 'design' }: { defaultTab?: CardTab })
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap gap-1.5 rounded-2xl bg-[#F4F3EE] p-1.5">
+        <div className="flex w-full flex-nowrap gap-1.5 overflow-x-auto rounded-2xl bg-[#F4F3EE] p-1.5 sm:w-auto sm:inline-flex">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -49,7 +49,7 @@ export function CardHubPage({ defaultTab = 'design' }: { defaultTab?: CardTab })
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors',
+                  'inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors sm:px-4',
                   active ? 'bg-[#B8F000] text-[#111111] shadow-xs' : 'text-[#5F5F59] hover:text-[#111111]',
                 )}
               >

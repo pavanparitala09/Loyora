@@ -9,7 +9,7 @@ describe('API Health & Error Envelope', () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.service).toBe('fourthvisit-api');
+    expect(res.body.service).toBe('loyora-api');
   });
 
   it('returns 404 JSON envelope on unknown route', async () => {

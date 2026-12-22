@@ -8,7 +8,7 @@ export function HeroPhoneMockup() {
   const [qrUrl, setQrUrl] = useState('');
 
   useEffect(() => {
-    QRCode.toDataURL('https://fourthvisit.local/pass/northside-coffee/Q7K2ZD', {
+    QRCode.toDataURL('https://loyora.local/pass/northside-coffee/Q7K2ZD', {
       width: 140,
       margin: 1,
       color: { dark: '#111111', light: '#FFFFFF' },

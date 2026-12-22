@@ -7,7 +7,16 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { LoyaltyCardPreview } from '@/components/loyalty/LoyaltyCardPreview';
 import { apiRequest } from '@/lib/api';
-import type { CardType } from '@fourthvisit/shared';
+import type {
+  CardType,
+  CouponConfig,
+  LevelsConfig,
+  MembershipConfig,
+  PointsConfig,
+  PrepaidConfig,
+  SpinToWinConfig,
+  VisitPackConfig,
+} from '@fourthvisit/shared';
 
 interface PublicBusinessResponse {
   business: { id: string; name: string; slug: string; category: string };
@@ -24,7 +33,13 @@ interface PublicBusinessResponse {
       address?: string;
     };
     stampConfig?: { totalStamps: number; rewardName: string };
-    couponConfig?: { couponTitle: string };
+    spinToWinConfig?: SpinToWinConfig;
+    pointsConfig?: PointsConfig;
+    levelsConfig?: LevelsConfig;
+    prepaidConfig?: PrepaidConfig;
+    membershipConfig?: MembershipConfig;
+    visitPackConfig?: VisitPackConfig;
+    couponConfig?: CouponConfig;
   }>;
 }
 
@@ -154,9 +169,29 @@ export function CustomerJoinPage() {
             secondaryColor={activeProgram.appearance.secondaryColor}
             logoUrl={activeProgram.appearance.logoUrl}
             heroImageUrl={activeProgram.appearance.heroImageUrl}
-            rewardName={activeProgram.stampConfig?.rewardName}
+            rewardName={
+              activeProgram.cardType === 'points'
+                ? activeProgram.pointsConfig?.thresholds?.[0]?.rewardName
+                : activeProgram.cardType === 'spin_to_win'
+                  ? `${activeProgram.spinToWinConfig?.prizes?.length ?? 0} prizes on wheel`
+                  : activeProgram.stampConfig?.rewardName
+            }
             totalStamps={activeProgram.stampConfig?.totalStamps}
             currentStamps={0}
+            spinSpinsAvailable={0}
+            spinPrizes={activeProgram.spinToWinConfig?.prizes}
+            visitsRequiredPerSpin={activeProgram.spinToWinConfig?.visitsRequiredPerSpin}
+            pointsBalance={0}
+            levelTiers={activeProgram.levelsConfig?.tiers}
+            tierName={activeProgram.levelsConfig?.tiers?.[0]?.name}
+            prepaidBalanceCents={0}
+            topUpBonusPercent={activeProgram.prepaidConfig?.topUpBonusPercent}
+            membershipTotal={activeProgram.membershipConfig?.allowanceVisits}
+            membershipRemaining={activeProgram.membershipConfig?.allowanceVisits}
+            membershipPlanLabel={activeProgram.membershipConfig?.planLabel}
+            visitPackTotal={activeProgram.visitPackConfig?.packSize}
+            visitPackRemaining={activeProgram.visitPackConfig?.packSize}
+            visitPackName={activeProgram.visitPackConfig?.packName}
             couponTitle={activeProgram.couponConfig?.couponTitle}
             customerName={firstName || 'Your Name'}
             address={activeProgram.appearance.address}

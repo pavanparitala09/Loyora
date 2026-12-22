@@ -264,7 +264,7 @@ export const loyaltyEngine = {
           }
           const business = await Business.findById(businessId).session(session);
           const ticketCents =
-            amountSpentCents > 0 ? amountSpentCents : (business?.averageTicketCents ?? 1200);
+            amountSpentCents > 0 ? amountSpentCents : (business?.averageTicketCents ?? 10000);
           customer.totalVisits = nextTotalVisits;
           customer.totalSpentCents += amountSpentCents;
           customer.averageVisitIntervalDays = avgInterval;
@@ -292,7 +292,8 @@ export const loyaltyEngine = {
       totalVisits = txRes.nextTotalVisits;
       outcome = txRes.stampOutcome;
     } else {
-      await billingService.consumeStampAllowance(businessId, 1);
+      const allowanceCount = program.cardType === 'spin_to_win' ? appliedStamps : 1;
+      await billingService.consumeStampAllowance(businessId, allowanceCount);
 
       visit = await Visit.create({
         businessId,
@@ -322,7 +323,7 @@ export const loyaltyEngine = {
         }
         const business = await Business.findById(businessId);
         const ticketCents =
-          amountSpentCents > 0 ? amountSpentCents : (business?.averageTicketCents ?? 1200);
+          amountSpentCents > 0 ? amountSpentCents : (business?.averageTicketCents ?? 10000);
         customer.totalVisits = totalVisits;
         customer.totalSpentCents += amountSpentCents;
         customer.averageVisitIntervalDays = avgInterval;
@@ -337,7 +338,7 @@ export const loyaltyEngine = {
 
       switch (program.cardType) {
         case 'spin_to_win':
-          outcome = await this.applySpinVisit(card, program, staffId);
+          outcome = await this.applySpinVisit(card, program, staffId, appliedStamps, visit._id);
           break;
         case 'points':
           outcome = await this.applyPointsVisit(card, program, amountSpentCents, staffId);
@@ -540,69 +541,132 @@ export const loyaltyEngine = {
     card: ILoyaltyCard,
     program: ILoyaltyProgram,
     staffId?: Types.ObjectId,
+    stampCount = 1,
+    visitId?: Types.ObjectId,
   ) {
-    const required = program.spinToWinConfig?.visitsRequiredPerSpin ?? 1;
+    const required = Math.max(1, program.spinToWinConfig?.visitsRequiredPerSpin ?? 1);
+    const prevSpinCredits = card.spinCredits ?? 0;
+
     let updated = await LoyaltyCard.findOneAndUpdate(
       { _id: card._id },
-      { $inc: { visitsTowardSpin: 1 }, $set: { lastActivityAt: new Date() } },
+      {
+        $inc: {
+          currentStamps: stampCount,
+          lifetimeStamps: stampCount,
+          visitsTowardSpin: stampCount,
+        },
+        $set: { lastActivityAt: new Date() },
+      },
       { new: true },
     );
     if (!updated) throw new NotFoundError('Card not found');
 
+    await StampTransaction.create({
+      businessId: card.businessId,
+      locationId: card.locationId,
+      programId: program._id,
+      customerId: card.customerId,
+      cardId: card._id,
+      staffId,
+      visitId,
+      delta: stampCount,
+      balanceAfter: updated.currentStamps,
+      type: 'earn',
+      note:
+        stampCount > 1
+          ? `Got ${stampCount} stamps toward spin wheel`
+          : 'Got 1 stamp toward spin wheel',
+    });
+
     let unlocked = false;
-    if (updated.visitsTowardSpin >= required) {
+    if (updated.currentStamps >= required && updated.spinCredits < 1) {
       updated = await LoyaltyCard.findOneAndUpdate(
-        { _id: card._id, visitsTowardSpin: { $gte: required } },
-        { $inc: { visitsTowardSpin: -required, spinCredits: 1 } },
+        { _id: card._id, currentStamps: { $gte: required }, spinCredits: { $lt: 1 } },
+        { $set: { spinCredits: 1 } },
         { new: true },
       );
+      if (updated) {
+        unlocked = true;
+        await PointTransaction.create({
+          businessId: card.businessId,
+          programId: program._id,
+          customerId: card.customerId,
+          cardId: card._id,
+          staffId,
+          kind: 'spin',
+          delta: 1,
+          balanceAfter: updated.spinCredits,
+          type: 'earn',
+          note: `Filled ${required} stamps — wheel spin unlocked!`,
+        });
+      }
+    } else if (updated.spinCredits > prevSpinCredits) {
       unlocked = true;
-      await PointTransaction.create({
-        businessId: card.businessId,
-        programId: program._id,
-        customerId: card.customerId,
-        cardId: card._id,
-        staffId,
-        kind: 'spin',
-        delta: 1,
-        balanceAfter: updated?.spinCredits ?? 1,
-        type: 'earn',
-        note: 'Unlocked spin credit from qualifying visit',
-      });
     }
 
+    const latest = updated ?? (await LoyaltyCard.findById(card._id));
     return {
       cardType: 'spin_to_win',
-      spinCredits: updated?.spinCredits ?? 0,
-      visitsTowardSpin: updated?.visitsTowardSpin ?? 0,
+      currentStamps: latest?.currentStamps ?? 0,
+      requiredStamps: required,
+      spinCredits: latest?.spinCredits ?? 0,
+      visitsTowardSpin: latest?.visitsTowardSpin ?? 0,
+      spinReady: (latest?.spinCredits ?? 0) >= 1,
       unlocked,
     };
   },
 
   async spinWheel(businessId: Types.ObjectId, cardId: Types.ObjectId) {
+    const existing = await LoyaltyCard.findOne({ _id: cardId, businessId });
+    if (!existing) {
+      throw new BadRequestError('No spin credits available on this card');
+    }
+    const prevStamps = existing.currentStamps ?? 0;
+    const prevVisitsTowardSpin = existing.visitsTowardSpin ?? 0;
+
+    // Atomically consume 1 spin credit AND restart the stamp card back to 0
     const card = await LoyaltyCard.findOneAndUpdate(
       { _id: cardId, businessId, spinCredits: { $gte: 1 } },
-      { $inc: { spinCredits: -1 }, $set: { lastActivityAt: new Date() } },
+      {
+        $inc: { spinCredits: -1 },
+        $set: {
+          currentStamps: 0,
+          visitsTowardSpin: 0,
+          lastActivityAt: new Date(),
+        },
+      },
       { new: true },
     );
     if (!card) {
       throw new BadRequestError('No spin credits available on this card');
     }
 
+    const restoreCard = async () => {
+      await LoyaltyCard.updateOne(
+        { _id: card._id },
+        {
+          $inc: { spinCredits: 1 },
+          $set: { currentStamps: prevStamps, visitsTowardSpin: prevVisitsTowardSpin },
+        },
+      );
+    };
+
     const program = await LoyaltyProgram.findById(card.programId);
     const allPrizes = program?.spinToWinConfig?.prizes ?? [];
     const available = allPrizes.filter((p) => p.inventory === null || p.inventory > 0);
     if (available.length === 0) {
-      // Refund spin credit if prize pool exhausted
-      await LoyaltyCard.updateOne({ _id: card._id }, { $inc: { spinCredits: 1 } });
+      await restoreCard();
       throw new BadRequestError('All spin prizes are currently out of stock');
     }
 
-    const totalWeight = available.reduce((sum, p) => sum + Math.max(1, p.probabilityWeight), 0);
+    const totalWeight = available.reduce(
+      (sum, p) => sum + Math.round(Math.max(1, p.probabilityWeight)),
+      0,
+    );
     let roll = crypto.randomInt(0, totalWeight);
     let selected = available[0];
     for (const prize of available) {
-      roll -= Math.max(1, prize.probabilityWeight);
+      roll -= Math.round(Math.max(1, prize.probabilityWeight));
       if (roll < 0) {
         selected = prize;
         break;
@@ -610,10 +674,20 @@ export const loyaltyEngine = {
     }
 
     if (selected.inventory !== null && program) {
-      await LoyaltyProgram.updateOne(
-        { _id: program._id, 'spinToWinConfig.prizes.id': selected.id },
+      const dec = await LoyaltyProgram.updateOne(
+        {
+          _id: program._id,
+          spinToWinConfig: { $exists: true },
+          'spinToWinConfig.prizes': {
+            $elemMatch: { id: selected.id, inventory: { $gt: 0 } },
+          },
+        },
         { $inc: { 'spinToWinConfig.prizes.$.inventory': -1 } },
       );
+      if (dec.modifiedCount === 0) {
+        await restoreCard();
+        throw new BadRequestError('Selected prize just went out of stock. Please spin again.');
+      }
     }
 
     const redemption = await RewardRedemption.create({
@@ -635,10 +709,65 @@ export const loyaltyEngine = {
       delta: -1,
       balanceAfter: card.spinCredits,
       type: 'redeem',
-      note: `Won spin prize: ${selected.label}`,
+      note: `Won spin prize: ${selected.label} — card restarted`,
     });
 
-    return { prize: selected, redemption, spinCreditsRemaining: card.spinCredits };
+    await StampTransaction.create({
+      businessId,
+      locationId: card.locationId,
+      programId: card.programId,
+      customerId: card.customerId,
+      cardId: card._id,
+      delta: prevStamps > 0 ? -prevStamps : 0,
+      balanceAfter: 0,
+      type: 'redeem_reset',
+      note: `Spun the wheel (Won: ${selected.label}) — card restarted`,
+    });
+
+    return {
+      prize: selected,
+      redemption,
+      spinCreditsRemaining: card.spinCredits,
+      currentStamps: 0,
+      visitsTowardSpin: 0,
+      cardRestarted: true,
+    };
+  },
+
+  async grantSpinCredit(
+    businessId: Types.ObjectId,
+    cardId: Types.ObjectId,
+    count = 1,
+    staffId?: Types.ObjectId,
+  ) {
+    const safeCount = Math.max(1, Math.min(10, Math.round(count)));
+    return runInTransaction(async (session) => {
+      await billingService.consumeStampAllowance(businessId, safeCount, session);
+      const updated = await LoyaltyCard.findOneAndUpdate(
+        { _id: cardId, businessId, cardType: 'spin_to_win', status: 'active' },
+        { $inc: { spinCredits: safeCount }, $set: { lastActivityAt: new Date() } },
+        { new: true, session },
+      );
+      if (!updated) throw new NotFoundError('Active spin-to-win card not found');
+      await PointTransaction.create(
+        [
+          {
+            businessId,
+            programId: updated.programId,
+            customerId: updated.customerId,
+            cardId: updated._id,
+            staffId,
+            kind: 'spin',
+            delta: safeCount,
+            balanceAfter: updated.spinCredits,
+            type: 'bonus',
+            note: `Awarded ${safeCount} bonus spin${safeCount === 1 ? '' : 's'}`,
+          },
+        ],
+        { session },
+      );
+      return updated;
+    });
   },
 
   async applyPointsVisit(

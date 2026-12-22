@@ -30,19 +30,19 @@ export const env = {
       ? 'https://loyora.onrender.com'
       : 'http://localhost:5001')
   ).replace(/\/+$/, ''),
-  mongodbUri: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/fourthvisit',
+  mongodbUri: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/loyora',
   redisUrl: process.env.REDIS_URL ?? '',
   jwtAccessSecret:
-    process.env.JWT_ACCESS_SECRET ?? 'dev-fourthvisit-access-secret-change-in-prod',
+    process.env.JWT_ACCESS_SECRET ?? 'dev-loyora-access-secret-change-in-prod',
   jwtRefreshSecret:
-    process.env.JWT_REFRESH_SECRET ?? 'dev-fourthvisit-refresh-secret-change-in-prod',
+    process.env.JWT_REFRESH_SECRET ?? 'dev-loyora-refresh-secret-change-in-prod',
   qrSigningSecret:
-    process.env.QR_SIGNING_SECRET ?? 'dev-fourthvisit-qr-secret-change-in-prod',
+    process.env.QR_SIGNING_SECRET ?? 'dev-loyora-qr-secret-change-in-prod',
   accessTokenTtl: process.env.ACCESS_TOKEN_TTL ?? '15m',
   refreshTokenTtlDays: intEnv('REFRESH_TOKEN_TTL_DAYS', 30),
   storageDriver: (process.env.STORAGE_DRIVER ?? 'local') as 'local' | 's3' | 'cloudinary',
   emailDriver: (process.env.EMAIL_DRIVER ?? 'console') as 'console' | 'smtp',
-  emailFrom: process.env.EMAIL_FROM ?? 'hello@fourthvisit.local',
+  emailFrom: process.env.EMAIL_FROM ?? 'hello@loyora.local',
   paymentDriver: (process.env.PAYMENT_DRIVER ?? 'sandbox') as 'sandbox' | 'stripe',
   stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? '',
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',

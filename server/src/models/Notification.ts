@@ -11,7 +11,8 @@ export type NotificationCategory =
   | 'campaign_done'
   | 'staff_activity'
   | 'billing'
-  | 'birthday';
+  | 'birthday'
+  | 'support';
 
 export interface INotification extends Document {
   _id: Types.ObjectId;
@@ -53,6 +54,7 @@ const notificationSchema = new Schema<INotification>(
         'staff_activity',
         'billing',
         'birthday',
+        'support',
       ],
       required: true,
     },

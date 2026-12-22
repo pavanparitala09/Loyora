@@ -74,10 +74,13 @@ interface OverviewPayload {
   }>;
 }
 
-function formatMoney(cents: number, currency = 'USD'): string {
-  const sym = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : '$';
+function formatMoney(cents: number): string {
   const amount = cents / 100;
-  return `${sym}${amount % 1 === 0 ? amount.toFixed(0) : amount.toFixed(2)}`;
+  const formatted =
+    cents % 100 === 0
+      ? amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+      : amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `₹${formatted}`;
 }
 
 function formatRelative(iso: string): string {
@@ -114,7 +117,6 @@ export function DashboardOverviewPage() {
   });
 
   const kpis = data?.kpis;
-  const currency = data?.business?.currency ?? 'USD';
   const shopName = data?.business?.name ?? business?.name ?? 'Your Shop';
 
   return (
@@ -138,34 +140,34 @@ export function DashboardOverviewPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/20 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/20 sm:h-10 sm:text-sm"
             >
-              <QrCode className="h-4 w-4" />
+              <QrCode className="h-4 w-4 shrink-0" />
               Business QR
             </button>
             <Link
               to="/dashboard/events?create=1"
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/20 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/20 sm:h-10 sm:text-sm"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               Create Event
             </Link>
             <Link
               to="/dashboard/qr"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-[#B8F000] px-5 text-xs font-bold text-[#111111] transition hover:bg-[#C6FB2A] sm:text-sm"
+              className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#B8F000] px-5 text-sm font-bold text-[#111111] transition hover:bg-[#C6FB2A] sm:h-10"
             >
-              <ScanLine className="h-4 w-4" />
+              <ScanLine className="h-4 w-4 shrink-0" />
               Open Scanner
             </Link>
           </div>
         </div>
 
         {/* Date Filter Bar */}
-        <div className="relative mt-5 flex flex-wrap items-center gap-1.5 border-t border-white/15 pt-4">
+        <div className="relative mt-5 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-white/15 pb-1 pt-4 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {[
             { id: 'today' as const, label: 'Today' },
             { id: '7d' as const, label: 'Last 7d' },
@@ -178,7 +180,7 @@ export function DashboardOverviewPage() {
               key={f.id}
               type="button"
               onClick={() => setRange(f.id)}
-              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                 range === f.id
                   ? 'bg-[#B8F000] text-[#111111]'
                   : 'bg-white/10 text-white/75 hover:bg-white/20'
@@ -187,24 +189,24 @@ export function DashboardOverviewPage() {
               {f.label}
             </button>
           ))}
-          {range === 'custom' && (
-            <div className="flex flex-wrap items-center gap-2 pl-1">
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                className="h-8 rounded-lg bg-white px-2 text-xs text-[#111111]"
-              />
-              <span className="text-xs text-white/60">to</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                className="h-8 rounded-lg bg-white px-2 text-xs text-[#111111]"
-              />
-            </div>
-          )}
         </div>
+        {range === 'custom' && (
+          <div className="relative mt-3 flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              className="h-9 flex-1 rounded-lg bg-white px-2.5 text-xs text-[#111111] sm:flex-none"
+            />
+            <span className="text-xs text-white/60">to</span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              className="h-9 flex-1 rounded-lg bg-white px-2.5 text-xs text-[#111111] sm:flex-none"
+            />
+          </div>
+        )}
       </section>
 
       {isError && (
@@ -270,7 +272,7 @@ export function DashboardOverviewPage() {
               <p className="mt-1 text-[11px] text-white/70">
                 {kpis?.newRegulars ?? 0} regulars ·{' '}
                 {kpis && kpis.recoveredCustomerRevenueCents > 0
-                  ? `${formatMoney(kpis.recoveredCustomerRevenueCents, currency)} won back`
+                  ? `${formatMoney(kpis.recoveredCustomerRevenueCents)} won back`
                   : `${kpis?.repeatCustomerPercent ?? 0}% repeat`}
               </p>
             </div>

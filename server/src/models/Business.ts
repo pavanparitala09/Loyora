@@ -74,8 +74,8 @@ const businessSchema = new Schema<IBusiness>(
     contactEmail: { type: String, default: '' },
     contactPhone: { type: String, default: '' },
     timezone: { type: String, default: 'America/New_York' },
-    currency: { type: String, default: 'USD' },
-    averageTicketCents: { type: Number, default: 1200 },
+    currency: { type: String, default: 'INR' },
+    averageTicketCents: { type: Number, default: 10000 },
     googleReviewUrl: { type: String, default: '' },
     googleReviewThresholdVisits: { type: Number, default: 3 },
     quietHours: {

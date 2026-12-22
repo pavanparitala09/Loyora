@@ -66,7 +66,7 @@ locationsRouter.get('/autocomplete', async (req, res) => {
       )}`,
       {
         headers: {
-          'User-Agent': 'FourthVisit-SaaS/1.0 (address-autocomplete)',
+          'User-Agent': 'Loyora-SaaS/1.0 (address-autocomplete)',
           Accept: 'application/json',
         },
       },

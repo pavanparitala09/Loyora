@@ -89,16 +89,16 @@ export function ReferralsPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <Card className="bg-[#B8F000] p-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Card className="col-span-2 flex flex-col justify-between bg-[#B8F000] p-4 sm:col-span-1">
           <p className="text-[11px] font-bold uppercase text-[#111111]/70">Total Invites</p>
           <p className="mt-1 font-display text-3xl font-extrabold">{data?.summary.total ?? 0}</p>
         </Card>
-        <Card className="p-4">
+        <Card className="flex flex-col justify-between p-4">
           <p className="text-[11px] font-bold uppercase text-[#5F5F59]">Rewarded</p>
           <p className="mt-1 font-display text-3xl font-extrabold">{data?.summary.rewarded ?? 0}</p>
         </Card>
-        <Card className="p-4">
+        <Card className="flex flex-col justify-between p-4">
           <p className="text-[11px] font-bold uppercase text-[#5F5F59]">Pending Visit</p>
           <p className="mt-1 font-display text-3xl font-extrabold">{data?.summary.pending ?? 0}</p>
         </Card>

@@ -37,8 +37,8 @@ export function Navbar() {
           className="flex items-center gap-2.5 text-[#111111]"
         >
           <CloverLogo leafColor="#111111" accentColor="#B8F000" />
-          <span className="font-sans text-[17px] font-bold tracking-tight lowercase">
-            fourth visit
+          <span className="font-sans text-[17px] font-bold tracking-tight uppercase">
+            LOYORA
           </span>
         </Link>
 
@@ -77,7 +77,7 @@ export function Navbar() {
       </nav>
 
       {drawerOpen && (
-        <div className="border-b border-[#E3E3DD] bg-white px-4 pb-6 pt-2 shadow-xl sm:px-6 lg:hidden">
+        <div className="max-h-[calc(100dvh-68px)] overflow-y-auto border-b border-[#E3E3DD] bg-white px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2 shadow-xl sm:px-6 lg:hidden">
           <div className="mx-auto max-w-[1320px] divide-y divide-[#E3E3DD]">
             {NAV_ITEMS.map((item) =>
               item.href.startsWith('/#') ? (

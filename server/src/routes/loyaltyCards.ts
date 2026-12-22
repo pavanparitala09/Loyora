@@ -72,6 +72,26 @@ loyaltyCardsRouter.post('/:id/spin', async (req, res, next) => {
 });
 
 loyaltyCardsRouter.post(
+  '/:id/grant-spin',
+  validateBody(z.object({ count: z.number().int().min(1).max(10).default(1) })),
+  async (req, res, next) => {
+    try {
+      const card = await LoyaltyCard.findOne({ _id: req.params.id, businessId: req.business!._id });
+      if (!card) throw new NotFoundError('Card not found');
+      const updated = await loyaltyEngine.grantSpinCredit(
+        req.business!._id,
+        card._id,
+        req.body.count,
+        req.staffMembership?._id,
+      );
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+loyaltyCardsRouter.post(
   '/:id/redeem-points',
   validateBody(z.object({ thresholdId: z.string().min(1) })),
   async (req, res, next) => {

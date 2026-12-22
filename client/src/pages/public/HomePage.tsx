@@ -74,7 +74,7 @@ export function HomePage() {
             </h1>
 
             <p className="mt-6 max-w-[540px] text-[19px] leading-[1.625] text-[#5F5F59]">
-              Fourth Visit is the stamp card your customers keep on their phone. They scan or tap
+              LOYORA is the stamp card your customers keep on their phone. They scan or tap
               once at your counter, you stamp each visit, and their lock screen brings them back.
             </p>
 
@@ -187,7 +187,7 @@ export function HomePage() {
             </div>
 
             {[
-              { label: 'Brought back', value: '$4,860', sub: 'spent by customers you won back' },
+              { label: 'Brought back', value: '₹48,600', sub: 'spent by customers you won back' },
               { label: 'Visits', value: '1,214', sub: 'stamps at the counter' },
               { label: 'Rewards', value: '96', sub: 'free treats handed over' },
             ].map((kpi) => (
@@ -257,7 +257,7 @@ export function HomePage() {
               </p>
             </div>
             <a
-              href="mailto:hello@fourthvisit.com?subject=Tap%20stand%20order"
+              href="mailto:hello@loyora.app?subject=Tap%20stand%20order"
               className="mk-btn mk-btn-dark shrink-0"
             >
               Order a tap stand

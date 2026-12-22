@@ -51,7 +51,7 @@ export function TermsPage() {
     <LegalShell title="TERMS OF SERVICE">
       <p>
         You must be at least 18 years old and authorized to act on behalf of the business you
-        register on Fourth Visit. You are responsible for keeping owner and staff credentials
+        register on LOYORA. You are responsible for keeping owner and staff credentials
         confidential.
       </p>
       <p>
@@ -71,15 +71,15 @@ export function PrivacyPage() {
   return (
     <LegalShell title="PRIVACY POLICY">
       <p>
-        Fourth Visit collects shop owner and staff account details (name, email, hashed password,
+        LOYORA collects shop owner and staff account details (name, email, hashed password,
         locations, and card designs) plus minimal customer loyalty data (first name and optional
         email, WhatsApp number, or birthday month/day) solely to run each shop’s loyalty program.
       </p>
       <p>
         All business tenant records are isolated per shop. Customers can delete their loyalty card
         at any time directly from their digital pass page or request data removal via{' '}
-        <a href="mailto:hello@fourthvisit.com" className="font-semibold underline decoration-[#B8F000] decoration-2">
-          hello@fourthvisit.com
+        <a href="mailto:hello@loyora.app" className="font-semibold underline decoration-[#B8F000] decoration-2">
+          hello@loyora.app
         </a>
         .
       </p>
@@ -97,8 +97,8 @@ export function RefundsPage() {
       <p>
         Your first paid subscription charge is eligible for a full refund within 14 days of payment
         by contacting{' '}
-        <a href="mailto:hello@fourthvisit.com" className="font-semibold underline decoration-[#B8F000] decoration-2">
-          hello@fourthvisit.com
+        <a href="mailto:hello@loyora.app" className="font-semibold underline decoration-[#B8F000] decoration-2">
+          hello@loyora.app
         </a>
         . Subsequent renewals are non-refundable except for verified duplicate or post-cancellation
         charges.
@@ -116,8 +116,8 @@ export function SupportPage() {
       </p>
       <p>
         Email us at{' '}
-        <a href="mailto:hello@fourthvisit.com" className="font-semibold underline decoration-[#B8F000] decoration-2">
-          hello@fourthvisit.com
+        <a href="mailto:hello@loyora.app" className="font-semibold underline decoration-[#B8F000] decoration-2">
+          hello@loyora.app
         </a>{' '}
         or request a free done-for-you card design at{' '}
         <Link to="/design" className="font-semibold underline decoration-[#B8F000] decoration-2">

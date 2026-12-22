@@ -97,7 +97,7 @@ export const walletService = {
         : card.cardType === 'points'
           ? `${card.pointsBalance} pts`
           : card.cardType === 'prepaid'
-            ? `$${(card.prepaidBalanceCents / 100).toFixed(2)}`
+            ? `₹${(card.prepaidBalanceCents / 100).toFixed(2)}`
             : card.cardType === 'levels'
               ? card.currentTierName ?? 'Member'
               : card.cardType === 'membership'
@@ -112,7 +112,7 @@ export const walletService = {
 
     const passJson = {
       formatVersion: 1,
-      passTypeIdentifier: env.appleWallet.passTypeId || 'pass.com.fourthvisit.sandbox',
+      passTypeIdentifier: env.appleWallet.passTypeId || 'pass.com.loyora.sandbox',
       serialNumber: card.serialNumber,
       teamIdentifier: env.appleWallet.teamId || 'SANDBOXTEAM',
       organizationName: business.name,
@@ -269,7 +269,7 @@ export const walletService = {
       card.cardType === 'points'
         ? `${card.pointsBalance}`
         : card.cardType === 'prepaid'
-          ? `$${(card.prepaidBalanceCents / 100).toFixed(2)}`
+          ? `₹${(card.prepaidBalanceCents / 100).toFixed(2)}`
           : card.cardType === 'membership'
             ? `${card.membershipVisitsRemaining}`
             : `${card.currentStamps} / ${totalStamps}`;

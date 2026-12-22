@@ -143,19 +143,53 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
       {isLoading ? (
         <div className="h-40 animate-pulse rounded-2xl bg-white/70" />
       ) : (
-        <DataTable columns={columns} data={staff} keyExtractor={(r) => r._id} />
+        <>
+          {/* Mobile Stacked Staff Cards */}
+          <div className="space-y-2.5 md:hidden">
+            {staff.length === 0 ? (
+              <Card className="p-6 text-center text-sm text-[#5F5F59]">No staff members yet.</Card>
+            ) : (
+              staff.map((r) => (
+                <Card key={r._id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-[#111111]">{r.name}</p>
+                      <p className="truncate text-xs text-[#5F5F59]">{r.email}</p>
+                    </div>
+                    <Badge variant={r.status === 'active' ? 'success' : 'danger'}>
+                      {r.status}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="primary">{r.role}</Badge>
+                    {r.role !== 'owner' && r.status !== 'revoked' && (
+                      <Button size="sm" variant="danger" onClick={() => void revokeStaff(r._id)}>
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block">
+            <DataTable columns={columns} data={staff} keyExtractor={(r) => r._id} />
+          </div>
+        </>
       )}
 
-      <Card className="p-6">
+      <Card className="p-4 sm:p-6">
         <h2 className="font-semibold">Recent Staff & Security Audit Logs</h2>
         <div className="mt-4 space-y-2">
           {(activity?.logs ?? []).slice(0, 8).map((log) => (
             <div
               key={log._id}
-              className="flex items-center justify-between rounded-xl bg-[#F1F1ED] px-3 py-2 text-xs"
+              className="flex flex-col gap-1 rounded-xl bg-[#F1F1ED] px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
             >
-              <span className="font-mono text-[#111111]">{log.action}</span>
-              <span className="text-[#5F5F59]">
+              <span className="break-all font-mono text-[#111111]">{log.action}</span>
+              <span className="shrink-0 text-[11px] text-[#5F5F59]">
                 {new Date(log.createdAt).toLocaleString()}
               </span>
             </div>

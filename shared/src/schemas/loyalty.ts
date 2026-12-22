@@ -32,7 +32,7 @@ export const CARD_TYPE_META: Record<
   points: {
     id: 'points',
     title: 'Points Card',
-    subtitle: 'Earn points per dollar or visit with multi-tier reward thresholds',
+    subtitle: 'Earn points per ₹1 spent or visit with multi-tier reward thresholds',
     badge: 'Spend-Based',
   },
   levels: {
@@ -115,7 +115,7 @@ export const levelsConfigSchema = z.object({
 });
 
 export const prepaidConfigSchema = z.object({
-  currency: z.string().trim().min(3).max(3).default('USD'),
+  currency: z.string().trim().min(3).max(3).default('INR'),
   topUpBonusPercent: z.number().min(0).max(100).default(10),
   minTopUpCents: z.number().int().min(100).default(1000),
   allowNegativeBalance: z.boolean().default(false),
@@ -181,3 +181,92 @@ export const loyaltyProgramSchema = z.object({
 });
 
 export type LoyaltyProgramInput = z.infer<typeof loyaltyProgramSchema>;
+export type StampConfig = z.infer<typeof stampConfigSchema>;
+export type SpinPrize = z.infer<typeof spinPrizeSchema>;
+export type SpinToWinConfig = z.infer<typeof spinToWinConfigSchema>;
+export type PointsThreshold = z.infer<typeof pointsThresholdSchema>;
+export type PointsConfig = z.infer<typeof pointsConfigSchema>;
+export type LevelTier = z.infer<typeof levelTierSchema>;
+export type LevelsConfig = z.infer<typeof levelsConfigSchema>;
+export type PrepaidConfig = z.infer<typeof prepaidConfigSchema>;
+export type MembershipConfig = z.infer<typeof membershipConfigSchema>;
+export type VisitPackConfig = z.infer<typeof visitPackConfigSchema>;
+export type CouponConfig = z.infer<typeof couponConfigSchema>;
+
+export const SPIN_SLICE_COLORS = [
+  '#B8F000',
+  '#1C1C1A',
+  '#F59E0B',
+  '#8B5CF6',
+  '#06B6D4',
+  '#EC4899',
+  '#10B981',
+  '#EF4444',
+  '#3B82F6',
+  '#F97316',
+  '#14B8A6',
+  '#6366F1',
+] as const;
+
+const DEFAULT_SPIN_LABELS = [
+  { label: 'Free Coffee', probabilityWeight: 10 },
+  { label: '10% Off', probabilityWeight: 30 },
+  { label: 'Free Pastry', probabilityWeight: 15 },
+  { label: 'Try Again', probabilityWeight: 25 },
+  { label: '15% Off', probabilityWeight: 20 },
+  { label: 'Bonus Stamp', probabilityWeight: 15 },
+  { label: '20% Off', probabilityWeight: 8 },
+  { label: 'Free Upgrade', probabilityWeight: 12 },
+  { label: '₹50 Off', probabilityWeight: 10 },
+  { label: 'Free Add-on', probabilityWeight: 15 },
+  { label: '25% Off', probabilityWeight: 5 },
+  { label: 'Mystery Gift', probabilityWeight: 5 },
+] as const;
+
+export function getDefaultSpinPrizes(count = 6): SpinPrize[] {
+  const safeCount = Math.max(2, Math.min(12, Math.round(count)));
+  return Array.from({ length: safeCount }, (_, idx) => {
+    const template = DEFAULT_SPIN_LABELS[idx % DEFAULT_SPIN_LABELS.length];
+    return {
+      id: `prize_${idx + 1}`,
+      label: template.label,
+      probabilityWeight: template.probabilityWeight,
+      inventory: null,
+      color: SPIN_SLICE_COLORS[idx % SPIN_SLICE_COLORS.length],
+    };
+  });
+}
+
+export function resizeSpinPrizes(existing: SpinPrize[], count: number): SpinPrize[] {
+  const safeCount = Math.max(2, Math.min(12, Math.round(count)));
+  if (safeCount <= existing.length) {
+    return existing.slice(0, safeCount);
+  }
+  const next = [...existing];
+  for (let idx = existing.length; idx < safeCount; idx++) {
+    const template = DEFAULT_SPIN_LABELS[idx % DEFAULT_SPIN_LABELS.length];
+    next.push({
+      id: `prize_${Date.now().toString(36)}_${idx + 1}`,
+      label: template.label,
+      probabilityWeight: template.probabilityWeight,
+      inventory: null,
+      color: SPIN_SLICE_COLORS[idx % SPIN_SLICE_COLORS.length],
+    });
+  }
+  return next;
+}
+
+export function getDefaultPointsThresholds(): PointsThreshold[] {
+  return [
+    { id: 't1', pointsRequired: 100, rewardName: '₹50 Off Next Order' },
+    { id: 't2', pointsRequired: 250, rewardName: 'Free Signature Item' },
+  ];
+}
+
+export function getDefaultLevelTiers(): LevelTier[] {
+  return [
+    { id: 'bronze', name: 'Member', minVisits: 0, benefit: 'Standard rewards', color: '#5F5F59' },
+    { id: 'silver', name: 'Silver Regular', minVisits: 5, benefit: '10% off Tuesdays', color: '#06B6D4' },
+    { id: 'gold', name: 'Gold VIP', minVisits: 15, benefit: '15% off + birthday gift', color: '#F59E0B' },
+  ];
+}

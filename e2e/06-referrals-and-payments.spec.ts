@@ -5,6 +5,7 @@ import {
   apiJoinCustomer,
   authHeaders,
   loginBrowserAs,
+  resetDb,
   seedActor,
   uniqueEmail,
 } from './helpers/fixtures';
@@ -113,6 +114,7 @@ test.describe('06 · Referral Stamp Accounting & Admin Payment Proof / Records',
   });
 
   test('PAY-01..07: Admin proof upload, invalid file rejection, strict privacy, search, filters & CSV export', async ({ page, request }) => {
+    await resetDb(request);
     const admin = await seedActor(request, {
       name: 'Platform Admin',
       email: ADMIN_EMAIL,
@@ -242,10 +244,10 @@ test.describe('06 · Referral Stamp Accounting & Admin Payment Proof / Records',
     expect(csvText).not.toContain(secretNote);
     expect(csvText).not.toContain('proofStorageKey');
 
-    // Admin Payments UI loads and shows uploaded proof badge
+    // Admin Payments UI loads and shows uploaded proof badge in the visible desktop table
     await loginBrowserAs(page, admin);
     await page.goto('/admin/payments', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('PayAlpha Coffee').first()).toBeVisible();
-    await expect(page.getByText('Uploaded').first()).toBeVisible();
+    await expect(page.locator('table').getByText('PayAlpha Coffee')).toBeVisible();
+    await expect(page.locator('table').getByText('Uploaded').first()).toBeVisible();
   });
 });

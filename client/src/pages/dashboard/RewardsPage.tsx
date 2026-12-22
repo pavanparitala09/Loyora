@@ -180,16 +180,16 @@ export function RewardsPage() {
 
       {/* KPI Summary + Quick Voucher Redeem */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <div className="grid grid-cols-3 gap-3 lg:col-span-6">
-          <Card className="p-4">
-            <p className="text-[11px] font-bold uppercase text-[#5F5F59]">Active Rewards</p>
-            <p className="mt-1 font-display text-3xl font-extrabold">{activeCount}</p>
-          </Card>
-          <Card className="bg-[#B8F000] p-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-6">
+          <Card className="col-span-2 flex flex-col justify-between bg-[#B8F000] p-4 sm:col-span-1">
             <p className="text-[11px] font-bold uppercase text-[#111111]/70">Total Redeemed</p>
             <p className="mt-1 font-display text-3xl font-extrabold">{totalRedeemed}</p>
           </Card>
-          <Card className="p-4">
+          <Card className="flex flex-col justify-between p-4">
+            <p className="text-[11px] font-bold uppercase text-[#5F5F59]">Active Rewards</p>
+            <p className="mt-1 font-display text-3xl font-extrabold">{activeCount}</p>
+          </Card>
+          <Card className="flex flex-col justify-between p-4">
             <p className="text-[11px] font-bold uppercase text-[#5F5F59]">Inactive</p>
             <p className="mt-1 font-display text-3xl font-extrabold">{rewards.length - activeCount}</p>
           </Card>

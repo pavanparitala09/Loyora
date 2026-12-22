@@ -44,27 +44,20 @@ export function AdminSubscriptionsPage() {
         ) : subs.length === 0 ? (
           <p className="py-10 text-center text-sm text-[#5F5F59]">No subscriptions found.</p>
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E3E3DD] bg-[#F4F3EE] uppercase text-[#5F5F59]">
-              <tr>
-                <th className="px-4 py-3">Business</th>
-                <th className="px-4 py-3">Plan</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Free Stamps Used</th>
-                <th className="px-4 py-3">Period Ends</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E3E3DD] bg-white">
+          <>
+            {/* Mobile Cards */}
+            <div className="divide-y divide-[#E3E3DD] md:hidden">
               {subs.map((s) => (
-                <tr key={s._id}>
-                  <td className="px-4 py-3">
-                    <p className="font-bold">{s.businessId?.name || 'Business'}</p>
-                    <p className="text-[11px] text-[#5F5F59]">{s.businessId?.contactEmail}</p>
-                  </td>
-                  <td className="px-4 py-3 capitalize font-semibold">
-                    {s.plan.replace('_', ' ')}
-                  </td>
-                  <td className="px-4 py-3">
+                <div key={s._id} className="space-y-2.5 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[#111111]">
+                        {s.businessId?.name || 'Business'}
+                      </p>
+                      <p className="truncate text-[11px] text-[#5F5F59]">
+                        {s.businessId?.contactEmail}
+                      </p>
+                    </div>
                     <Badge
                       variant={
                         s.isPremiumActive
@@ -76,17 +69,74 @@ export function AdminSubscriptionsPage() {
                     >
                       {s.status}
                     </Badge>
-                  </td>
-                  <td className="px-4 py-3 font-mono">
-                    {s.freeStampsUsed} / {s.freeStampAllowance}
-                  </td>
-                  <td className="px-4 py-3">
-                    {s.plan === 'free' ? '—' : new Date(s.currentPeriodEnd).toLocaleDateString()}
-                  </td>
-                </tr>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F4F3EE] p-2.5 text-[11px]">
+                    <div>
+                      <p className="text-[#5F5F59]">Plan</p>
+                      <p className="font-bold capitalize">{s.plan.replace('_', ' ')}</p>
+                    </div>
+                    <div>
+                      <p className="text-[#5F5F59]">Stamps</p>
+                      <p className="font-mono font-bold">
+                        {s.freeStampsUsed}/{s.freeStampAllowance}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#5F5F59]">Ends</p>
+                      <p className="font-semibold">
+                        {s.plan === 'free' ? '—' : new Date(s.currentPeriodEnd).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+
+            {/* Desktop Table */}
+            <table className="hidden w-full text-left text-xs md:table">
+              <thead className="border-b border-[#E3E3DD] bg-[#F4F3EE] uppercase text-[#5F5F59]">
+                <tr>
+                  <th className="px-4 py-3">Business</th>
+                  <th className="px-4 py-3">Plan</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Free Stamps Used</th>
+                  <th className="px-4 py-3">Period Ends</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E3E3DD] bg-white">
+                {subs.map((s) => (
+                  <tr key={s._id}>
+                    <td className="px-4 py-3">
+                      <p className="font-bold">{s.businessId?.name || 'Business'}</p>
+                      <p className="text-[11px] text-[#5F5F59]">{s.businessId?.contactEmail}</p>
+                    </td>
+                    <td className="px-4 py-3 capitalize font-semibold">
+                      {s.plan.replace('_', ' ')}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        variant={
+                          s.isPremiumActive
+                            ? 'success'
+                            : s.status === 'expired' || s.status === 'trial_exhausted'
+                              ? 'danger'
+                              : 'default'
+                        }
+                      >
+                        {s.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 font-mono">
+                      {s.freeStampsUsed} / {s.freeStampAllowance}
+                    </td>
+                    <td className="px-4 py-3">
+                      {s.plan === 'free' ? '—' : new Date(s.currentPeriodEnd).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
       </Card>
     </div>
@@ -292,53 +342,94 @@ export function AdminPaymentsPage() {
         ) : payments.length === 0 ? (
           <p className="py-10 text-center text-sm text-[#5F5F59]">No matching payment records found.</p>
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E3E3DD] bg-[#F4F3EE] uppercase text-[#5F5F59]">
-              <tr>
-                <th className="px-4 py-3">Payment ID</th>
-                <th className="px-4 py-3">Business</th>
-                <th className="px-4 py-3">Plan</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Ref / UTR</th>
-                <th className="px-4 py-3">Approved</th>
-                <th className="px-4 py-3">Proof</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E3E3DD] bg-white">
+          <>
+            {/* Mobile Payment Cards */}
+            <div className="divide-y divide-[#E3E3DD] md:hidden">
               {payments.map((p) => (
-                <tr key={p._id} className="hover:bg-[#F4F3EE]/50">
-                  <td className="px-4 py-3 font-mono text-[11px]">{p.externalPaymentId}</td>
-                  <td className="px-4 py-3">
-                    <p className="font-bold text-[#111111]">{p.businessName}</p>
-                    <p className="text-[11px] text-[#5F5F59]">{p.ownerEmail}</p>
-                  </td>
-                  <td className="px-4 py-3 capitalize">{p.plan.replace('_', ' ')}</td>
-                  <td className="px-4 py-3 font-mono font-bold">
-                    ₹{p.amountInr.toLocaleString('en-IN')}
-                  </td>
-                  <td className="px-4 py-3 font-mono">{p.paymentReference || '—'}</td>
-                  <td className="px-4 py-3">
-                    <p>{new Date(p.approvedAt).toLocaleDateString()}</p>
-                    <p className="text-[11px] text-[#5F5F59]">{p.approvedByEmail || 'Admin'}</p>
-                  </td>
-                  <td className="px-4 py-3">
+                <div key={p._id} className="space-y-2.5 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[#111111]">{p.businessName}</p>
+                      <p className="truncate font-mono text-[11px] text-[#5F5F59]">
+                        {p.externalPaymentId}
+                      </p>
+                    </div>
+                    <p className="shrink-0 font-display text-lg font-extrabold text-[#111111]">
+                      ₹{p.amountInr.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5F5F59]">
+                    <span className="capitalize font-semibold">{p.plan.replace('_', ' ')}</span>
+                    <span>· Ref: {p.paymentReference || '—'}</span>
+                    <span>· {new Date(p.approvedAt).toLocaleDateString()}</span>
                     {p.hasProof ? (
-                      <Badge variant="success">Uploaded</Badge>
+                      <Badge variant="success">Proof Attached</Badge>
                     ) : (
-                      <Badge variant="default">None</Badge>
+                      <Badge variant="default">No Proof</Badge>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Button size="sm" variant="outline" onClick={() => setSelected(p)}>
-                      <Eye className="h-3.5 w-3.5" />
-                      View
-                    </Button>
-                  </td>
-                </tr>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setSelected(p)}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    View Details & Proof
+                  </Button>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+
+            {/* Desktop Table */}
+            <table className="hidden w-full text-left text-xs md:table">
+              <thead className="border-b border-[#E3E3DD] bg-[#F4F3EE] uppercase text-[#5F5F59]">
+                <tr>
+                  <th className="px-4 py-3">Payment ID</th>
+                  <th className="px-4 py-3">Business</th>
+                  <th className="px-4 py-3">Plan</th>
+                  <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Ref / UTR</th>
+                  <th className="px-4 py-3">Approved</th>
+                  <th className="px-4 py-3">Proof</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E3E3DD] bg-white">
+                {payments.map((p) => (
+                  <tr key={p._id} className="hover:bg-[#F4F3EE]/50">
+                    <td className="px-4 py-3 font-mono text-[11px]">{p.externalPaymentId}</td>
+                    <td className="px-4 py-3">
+                      <p className="font-bold text-[#111111]">{p.businessName}</p>
+                      <p className="text-[11px] text-[#5F5F59]">{p.ownerEmail}</p>
+                    </td>
+                    <td className="px-4 py-3 capitalize">{p.plan.replace('_', ' ')}</td>
+                    <td className="px-4 py-3 font-mono font-bold">
+                      ₹{p.amountInr.toLocaleString('en-IN')}
+                    </td>
+                    <td className="px-4 py-3 font-mono">{p.paymentReference || '—'}</td>
+                    <td className="px-4 py-3">
+                      <p>{new Date(p.approvedAt).toLocaleDateString()}</p>
+                      <p className="text-[11px] text-[#5F5F59]">{p.approvedByEmail || 'Admin'}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {p.hasProof ? (
+                        <Badge variant="success">Uploaded</Badge>
+                      ) : (
+                        <Badge variant="default">None</Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button size="sm" variant="outline" onClick={() => setSelected(p)}>
+                        <Eye className="h-3.5 w-3.5" />
+                        View
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
       </Card>
 
@@ -465,9 +556,9 @@ export function AdminActivityLogsPage() {
             {logs.map((l) => (
               <div
                 key={l._id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE]/60 px-4 py-2.5 text-xs"
+                className="flex flex-col gap-1 rounded-xl border border-[#E3E3DD] bg-[#F4F3EE]/60 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
               >
-                <div>
+                <div className="min-w-0 break-all">
                   <span className="font-mono font-bold text-[#111111]">{l.action}</span>
                   <span className="ml-2 text-[#5F5F59]">
                     {l.businessId?.name ? `· ${l.businessId.name}` : ''} · by{' '}
@@ -670,6 +761,188 @@ export function AdminSettingsPage() {
           </Button>
         </form>
       </Card>
+    </div>
+  );
+}
+
+interface AdminSupportItem {
+  _id: string;
+  senderName: string;
+  senderEmail: string;
+  senderPhone?: string;
+  subject: string;
+  message: string;
+  status: 'open' | 'replied' | 'closed';
+  adminReply?: string;
+  createdAt: string;
+  businessId?: { name?: string; slug?: string; contactPhone?: string } | null;
+}
+
+export function AdminSupportMessagesPage() {
+  const queryClient = useQueryClient();
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'replied' | 'closed'>('all');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-support-messages', statusFilter],
+    queryFn: () =>
+      apiRequest<{ items: AdminSupportItem[]; openCount: number }>(
+        `/admin/support-messages?status=${statusFilter}`,
+      ),
+  });
+
+  async function updateMessage(id: string, payload: { status?: string; adminReply?: string }) {
+    setBusyId(id);
+    setNotice(null);
+    try {
+      await apiRequest(`/admin/support-messages/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      setReplyDrafts((prev) => ({ ...prev, [id]: '' }));
+      setNotice({ ok: true, text: 'Support message updated.' });
+      await queryClient.invalidateQueries({ queryKey: ['admin-support-messages'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-support-count'] });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : 'Update failed' });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const items = data?.items ?? [];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Support Messages</h1>
+          <p className="text-xs text-[#5F5F59]">
+            Messages sent by business owners from Settings → Contact Admin.
+          </p>
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto">
+          {(['all', 'open', 'replied', 'closed'] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold capitalize transition ${
+                statusFilter === st
+                  ? 'bg-[#111111] text-[#B8F000]'
+                  : 'border border-[#E3E3DD] bg-white text-[#5F5F59]'
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {notice && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+            notice.ok
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+              : 'border-rose-300 bg-rose-50 text-rose-800'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      {isError ? (
+        <Card className="space-y-3 border-rose-200 bg-rose-50 p-6 text-center">
+          <p className="text-sm font-semibold text-rose-800">
+            {error instanceof Error ? error.message : 'Failed to load support messages.'}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </Card>
+      ) : isLoading ? (
+        <Card className="p-6 text-center text-sm text-[#5F5F59]">Loading messages…</Card>
+      ) : items.length === 0 ? (
+        <Card className="p-8 text-center text-sm text-[#5F5F59]">No support messages found.</Card>
+      ) : (
+        <div className="space-y-3">
+          {items.map((m) => (
+            <Card key={m._id} className="space-y-3 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="font-bold text-[#111111]">{m.subject}</h2>
+                  <p className="text-xs text-[#5F5F59]">
+                    <strong>{m.businessId?.name || 'Business'}</strong> · {m.senderName} ({m.senderEmail}
+                    {m.senderPhone ? ` · ${m.senderPhone}` : ''}) ·{' '}
+                    {new Date(m.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                <Badge
+                  variant={
+                    m.status === 'replied'
+                      ? 'success'
+                      : m.status === 'closed'
+                        ? 'default'
+                        : 'warning'
+                  }
+                >
+                  {m.status}
+                </Badge>
+              </div>
+
+              <p className="whitespace-pre-wrap rounded-xl bg-[#F4F3EE] p-3 text-sm text-[#111111]">
+                {m.message}
+              </p>
+
+              {m.adminReply && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                  <p className="font-bold">Previous Reply</p>
+                  <p className="mt-0.5 whitespace-pre-wrap">{m.adminReply}</p>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <Textarea
+                  rows={2}
+                  placeholder="Write a reply to the business owner…"
+                  value={replyDrafts[m._id] ?? ''}
+                  onChange={(e) =>
+                    setReplyDrafts((prev) => ({ ...prev, [m._id]: e.target.value }))
+                  }
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    isLoading={busyId === m._id}
+                    disabled={!(replyDrafts[m._id] ?? '').trim()}
+                    onClick={() =>
+                      void updateMessage(m._id, {
+                        adminReply: (replyDrafts[m._id] ?? '').trim(),
+                        status: 'replied',
+                      })
+                    }
+                  >
+                    Send Reply
+                  </Button>
+                  {m.status !== 'closed' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      isLoading={busyId === m._id}
+                      onClick={() => void updateMessage(m._id, { status: 'closed' })}
+                    >
+                      Mark Closed
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

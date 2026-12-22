@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('FourthVisit Reconstructed E2E & Responsive Smoke', () => {
+test.describe('LOYORA Reconstructed E2E & Responsive Smoke', () => {
   test('navigates across reconstructed public pages and tests interactive controls', async ({
     page,
   }) => {

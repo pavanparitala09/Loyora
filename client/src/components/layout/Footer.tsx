@@ -10,8 +10,8 @@ export function Footer() {
           <div className="space-y-4 md:col-span-5">
             <Link to="/" className="inline-flex items-center gap-2.5">
               <CloverLogo leafColor="#111111" accentColor="#B8F000" />
-              <span className="font-sans text-[17px] font-bold tracking-tight lowercase">
-                fourth visit
+              <span className="font-sans text-[17px] font-bold tracking-tight uppercase">
+                LOYORA
               </span>
             </Link>
             <p className="max-w-[300px] text-sm leading-relaxed text-[#5F5F59]">
@@ -60,14 +60,14 @@ export function Footer() {
 
         {/* Middle hairline legal bar */}
         <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-[#E3E3DD] py-6 text-xs text-[#5F5F59] lg:flex-row lg:items-center">
-          <p>© {new Date().getFullYear()} Fourth Visit. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} LOYORA. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <Link to="/terms" className="hover:text-[#111111]">Terms</Link>
             <Link to="/privacy" className="hover:text-[#111111]">Privacy</Link>
             <Link to="/refunds" className="hover:text-[#111111]">Refunds</Link>
             <Link to="/support" className="hover:text-[#111111]">Support</Link>
-            <a href="mailto:hello@fourthvisit.com" className="hover:text-[#111111]">
-              hello@fourthvisit.com
+            <a href="mailto:hello@loyora.app" className="hover:text-[#111111]">
+              hello@loyora.app
             </a>
           </div>
           <p>Demo shops shown on this page are fictional.</p>
@@ -79,13 +79,12 @@ export function Footer() {
           className="relative mt-4 flex select-none items-end gap-4 overflow-hidden pt-2 leading-none"
         >
           <CloverLogo
-            className="mb-[-18px] h-[110px] w-[106px] sm:mb-[-28px] sm:h-[180px] sm:w-[174px]"
+            className="mb-[-14px] h-[96px] w-[96px] sm:mb-[-24px] sm:h-[168px] sm:w-[168px]"
             leafColor="#111111"
             accentColor="#B8F000"
           />
-          <div className="mk-display mb-[-16px] text-[15vw] font-black tracking-[-0.02em] text-[#111111] sm:mb-[-24px] lg:text-[185px]">
-            <div>FOURTH</div>
-            <div>VISIT</div>
+          <div className="mk-display mb-[-10px] text-[18vw] font-black tracking-[-0.02em] text-[#111111] sm:mb-[-20px] lg:text-[210px]">
+            LOYORA
           </div>
         </div>
       </div>

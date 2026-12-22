@@ -159,8 +159,11 @@ analyticsRouter.get('/overview', async (req, res, next) => {
       data: {
         business: {
           name: req.business!.name,
-          currency: req.business!.currency,
-          averageTicketCents: req.business!.averageTicketCents,
+          currency: 'INR',
+          averageTicketCents:
+            req.business!.currency === 'USD' && req.business!.averageTicketCents === 1200
+              ? 10000
+              : req.business!.averageTicketCents || 10000,
         },
         kpis: {
           totalCustomers,

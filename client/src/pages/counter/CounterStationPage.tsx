@@ -49,7 +49,7 @@ export function CounterStationPage() {
   const [counterQr, setCounterQr] = useState<CounterTokenPayload | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(20);
   const [scanToken, setScanToken] = useState('');
-  const [spendDollars, setSpendDollars] = useState('0');
+  const [spendInr, setSpendInr] = useState('100');
   const [search, setSearch] = useState('');
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [statusBanner, setStatusBanner] = useState<{ ok: boolean; text: string } | null>(null);
@@ -93,14 +93,53 @@ export function CounterStationPage() {
     };
   }, [rotateCounterQr, loadCustomers]);
 
+  const formatVisitOutcomeMessage = useCallback(
+    (cardType?: string, card?: { currentStamps?: number; pointsBalance?: number; spinCredits?: number; membershipVisitsRemaining?: number; visitPackRemaining?: number; currentTierName?: string }, name?: string) => {
+      const who = name ? ` for ${name}` : '';
+      if (cardType === 'spin_to_win') {
+        return card?.spinCredits && card.spinCredits >= 1
+          ? `Stamp added${who}! Card full — ready to spin the wheel!`
+          : `Stamp added${who}${typeof card?.currentStamps === 'number' ? ` (${card.currentStamps} stamps)` : ''}!`;
+      }
+      if (cardType === 'points') {
+        return `Points added${who} (${card?.pointsBalance ?? 0} pts balance)`;
+      }
+      if (cardType === 'levels') {
+        return `Visit recorded${who} (Tier: ${card?.currentTierName || 'Member'})`;
+      }
+      if (cardType === 'membership') {
+        return `Membership check-in recorded${who} (${card?.membershipVisitsRemaining ?? 0} left)`;
+      }
+      if (cardType === 'visit_pack') {
+        return `1 bundle visit used${who} (${card?.visitPackRemaining ?? 0} remaining)`;
+      }
+      if (cardType === 'coupon') {
+        return `Coupon redeemed${who}!`;
+      }
+      if (cardType === 'prepaid') {
+        return `Prepaid visit recorded${who}!`;
+      }
+      return `Customer QR scanned — 1 stamp added${who}${typeof card?.currentStamps === 'number' ? ` (Now at ${card.currentStamps} stamps)` : ''}!`;
+    },
+    [],
+  );
+
   const submitScannedValue = useCallback(
     async (rawCode: string) => {
       if (!rawCode.trim()) return;
       setStatusBanner(null);
       try {
-        const amountCents = Math.round((Number(spendDollars) || 0) * 100);
+        const amountCents = Math.round((Number(spendInr) || 0) * 100);
         const res = await apiRequest<{
-          card?: { currentStamps?: number; pointsBalance?: number; cardType?: string };
+          card?: {
+            currentStamps?: number;
+            pointsBalance?: number;
+            spinCredits?: number;
+            membershipVisitsRemaining?: number;
+            visitPackRemaining?: number;
+            currentTierName?: string;
+            cardType?: string;
+          };
           halfwayBonusAwarded?: boolean;
         }>('/visits', {
           method: 'POST',
@@ -110,13 +149,9 @@ export function CounterStationPage() {
           }),
         });
         setScanToken('');
-        const stampsInfo =
-          res.card?.cardType === 'stamp' && typeof res.card.currentStamps === 'number'
-            ? ` (Now at ${res.card.currentStamps} stamps)`
-            : '';
         setStatusBanner({
           ok: true,
-          text: `Customer QR scanned — 1 stamp added${stampsInfo}!`,
+          text: formatVisitOutcomeMessage(res.card?.cardType, res.card),
         });
         await loadCustomers(search);
       } catch (err) {
@@ -126,7 +161,7 @@ export function CounterStationPage() {
         });
       }
     },
-    [spendDollars, search, loadCustomers],
+    [spendInr, search, loadCustomers, formatVisitOutcomeMessage],
   );
 
   async function processScanToken(e: React.FormEvent) {
@@ -137,15 +172,28 @@ export function CounterStationPage() {
   async function stampCustomerCard(cardId: string, customerName: string) {
     setStatusBanner(null);
     try {
-      const amountCents = Math.round((Number(spendDollars) || 0) * 100);
-      await apiRequest('/visits', {
+      const amountCents = Math.round((Number(spendInr) || 0) * 100);
+      const res = await apiRequest<{
+        card?: {
+          currentStamps?: number;
+          pointsBalance?: number;
+          spinCredits?: number;
+          membershipVisitsRemaining?: number;
+          visitPackRemaining?: number;
+          currentTierName?: string;
+          cardType?: string;
+        };
+      }>('/visits', {
         method: 'POST',
         body: JSON.stringify({
           cardId,
           amountSpentCents: amountCents,
         }),
       });
-      setStatusBanner({ ok: true, text: `+1 stamp added for ${customerName}` });
+      setStatusBanner({
+        ok: true,
+        text: formatVisitOutcomeMessage(res.card?.cardType, res.card, customerName),
+      });
       await loadCustomers(search);
     } catch (err) {
       setStatusBanner({
@@ -307,12 +355,12 @@ export function CounterStationPage() {
                 </div>
                 <div className="sm:col-span-3">
                   <Input
-                    label="Spend ($)"
+                    label="Spend (₹)"
                     type="number"
                     min={0}
-                    step="0.5"
-                    value={spendDollars}
-                    onChange={(e) => setSpendDollars(e.target.value)}
+                    step="1"
+                    value={spendInr}
+                    onChange={(e) => setSpendInr(e.target.value)}
                   />
                 </div>
                 <div className="flex items-end sm:col-span-2">
@@ -323,13 +371,13 @@ export function CounterStationPage() {
               </form>
             </Card>
 
-            <Card className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <Card className="p-4 sm:p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div>
                   <Badge variant="default">Method 2: Direct Customer Stamp</Badge>
                   <h2 className="mt-1 font-display text-lg font-bold">Quick Customer Lookup</h2>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex w-full gap-2 sm:w-auto">
                   <Input
                     placeholder="Search name, email, phone…"
                     value={search}
@@ -337,9 +385,14 @@ export function CounterStationPage() {
                       setSearch(e.target.value);
                       void loadCustomers(e.target.value);
                     }}
-                    className="h-9 w-52"
+                    className="h-10 w-full sm:h-9 sm:w-52"
                   />
-                  <Button variant="outline" size="sm" onClick={() => void loadCustomers(search)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label="Search customers"
+                    onClick={() => void loadCustomers(search)}
+                  >
                     <Search className="h-4 w-4" />
                   </Button>
                 </div>
@@ -353,6 +406,39 @@ export function CounterStationPage() {
                 ) : (
                   customers.map((c) => {
                     const card = c.cards[0];
+                    const actionLabel =
+                      card?.cardType === 'spin_to_win'
+                        ? '+1 Stamp'
+                        : card?.cardType === 'points'
+                          ? '+Points'
+                          : card?.cardType === 'membership'
+                            ? 'Check In'
+                            : card?.cardType === 'visit_pack'
+                              ? 'Use Visit'
+                              : card?.cardType === 'coupon'
+                                ? 'Redeem Coupon'
+                                : card?.cardType === 'prepaid'
+                                  ? 'Record Visit'
+                                  : card?.cardType === 'levels'
+                                    ? '+Visit'
+                                    : '+1 Stamp';
+                    const cardSummary = !card
+                      ? ''
+                      : card.cardType === 'spin_to_win'
+                        ? ` · spin_to_win (${card.currentStamps} stamps${card.spinCredits > 0 ? ' · Spin Ready!' : ''})`
+                        : card.cardType === 'points'
+                          ? ` · points (${card.pointsBalance} pts)`
+                          : card.cardType === 'prepaid'
+                            ? ` · prepaid (₹${(card.prepaidBalanceCents / 100).toFixed(0)})`
+                            : card.cardType === 'membership'
+                              ? ` · membership (${card.membershipVisitsRemaining} left)`
+                              : card.cardType === 'visit_pack'
+                                ? ` · visit_pack (${card.visitPackRemaining} left)`
+                                : card.cardType === 'coupon'
+                                  ? ` · coupon`
+                                  : card.cardType === 'levels'
+                                    ? ` · levels`
+                                    : ` · stamp (${card.currentStamps} stamps)`;
                     return (
                       <div
                         key={c._id}
@@ -362,9 +448,7 @@ export function CounterStationPage() {
                           <p className="font-semibold text-[#111111]">{c.firstName}</p>
                           <p className="text-xs text-[#5F5F59]">
                             {c.email || c.whatsapp || 'Guest'} · {c.totalVisits} visits
-                            {card
-                              ? ` · ${card.cardType} (${card.currentStamps} stamps / ${card.pointsBalance} pts)`
-                              : ''}
+                            {cardSummary}
                           </p>
                         </div>
 
@@ -376,7 +460,7 @@ export function CounterStationPage() {
                               onClick={() => void stampCustomerCard(card._id, c.firstName)}
                             >
                               <Stamp className="h-3.5 w-3.5" />
-                              +1 Stamp
+                              {actionLabel}
                             </Button>
                             {card.cardType === 'stamp' && (
                               <Button

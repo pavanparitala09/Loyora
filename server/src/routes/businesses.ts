@@ -39,7 +39,7 @@ const onboardingSchema = z.object({
     .default(''),
   websiteUrl: z.string().trim().max(240).optional().default(''),
   timezone: z.string().trim().default('America/New_York'),
-  averageTicketCents: z.number().int().min(100).max(1000000).default(1200),
+  averageTicketCents: z.number().int().min(100).max(10000000).default(10000),
   googleReviewUrl: z.string().trim().max(300).optional().default(''),
   googleReviewThresholdVisits: z.number().int().min(1).max(50).default(3),
 });

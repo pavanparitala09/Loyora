@@ -254,13 +254,13 @@ export function AdminRequestsPage() {
         </div>
       )}
 
-      <div className="flex gap-1.5">
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
         {(['pending', 'approved', 'rejected', 'all'] as const).map((s) => (
           <button
             key={s}
             type="button"
             onClick={() => setFilter(s)}
-            className={`rounded-full px-4 py-1.5 text-xs font-bold capitalize ${
+            className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold capitalize ${
               filter === s
                 ? 'bg-[#111111] text-white'
                 : 'border border-[#E3E3DD] bg-white text-[#5F5F59]'
@@ -321,10 +321,11 @@ export function AdminRequestsPage() {
               </div>
 
               {r.status === 'pending' && (
-                <div className="flex gap-2">
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
                   <Button
                     variant="primary"
                     size="sm"
+                    className="w-full sm:w-auto"
                     disabled={Boolean(busyId)}
                     onClick={() => openApproveModal(r)}
                   >
@@ -334,6 +335,7 @@ export function AdminRequestsPage() {
                   <Button
                     variant="danger"
                     size="sm"
+                    className="w-full sm:w-auto"
                     disabled={Boolean(busyId)}
                     onClick={() => openRejectModal(r)}
                   >

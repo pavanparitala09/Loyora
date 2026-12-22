@@ -75,7 +75,7 @@ export const qrService = {
 
   async verifyAndConsumeToken(encodedToken: string, expectedBusinessId?: Types.ObjectId) {
     const trimmed = encodedToken.trim();
-    if (/^fourthvisit:\/\/preview-pass/i.test(trimmed)) {
+    if (/^(loyora|fourthvisit):\/\/preview-pass/i.test(trimmed)) {
       throw new BadRequestError(
         'That is a sample preview QR. Ask the customer to show their saved Loyalty Card QR.',
       );

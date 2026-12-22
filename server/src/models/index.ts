@@ -24,3 +24,4 @@ export * from './EventCheckin.js';
 export * from './Notification.js';
 export * from './PremiumRequest.js';
 export * from './PlatformSettings.js';
+export * from './SupportMessage.js';

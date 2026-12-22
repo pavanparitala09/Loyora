@@ -17,9 +17,19 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input, Textarea } from '@/components/ui/Input';
 import { LoyaltyCardPreview } from '@/components/loyalty/LoyaltyCardPreview';
+import { SpinWheel } from '@/components/loyalty/SpinWheel';
 import { GoogleWalletLogoMark } from '@/components/loyalty/GoogleWalletPassView';
 import { apiRequest } from '@/lib/api';
-import type { CardType } from '@fourthvisit/shared';
+import type {
+  CardType,
+  CouponConfig,
+  LevelsConfig,
+  MembershipConfig,
+  PointsConfig,
+  PrepaidConfig,
+  SpinToWinConfig,
+  VisitPackConfig,
+} from '@fourthvisit/shared';
 
 interface InvitedFriend {
   id: string;
@@ -40,11 +50,17 @@ interface PublicCardPayload {
     status: string;
     currentStamps: number;
     spinCredits: number;
+    visitsTowardSpin?: number;
     pointsBalance: number;
+    currentTierId?: string;
     currentTierName?: string;
     prepaidBalanceCents: number;
     membershipVisitsRemaining: number;
+    membershipPeriodEnd?: string;
     visitPackRemaining: number;
+    visitPackExpiresAt?: string;
+    couponRedeemedAt?: string;
+    couponExpiresAt?: string;
   };
   business: {
     id: string;
@@ -64,9 +80,13 @@ interface PublicCardPayload {
       address?: string;
     };
     stampConfig?: { totalStamps: number; rewardName: string };
-    membershipConfig?: { allowanceVisits: number };
-    visitPackConfig?: { packSize: number };
-    couponConfig?: { couponTitle: string };
+    spinToWinConfig?: SpinToWinConfig;
+    pointsConfig?: PointsConfig;
+    levelsConfig?: LevelsConfig;
+    prepaidConfig?: PrepaidConfig;
+    membershipConfig?: MembershipConfig;
+    visitPackConfig?: VisitPackConfig;
+    couponConfig?: CouponConfig;
   };
   customer: {
     firstName: string;
@@ -104,6 +124,9 @@ export function CustomerCardPage() {
     note?: string;
   } | null>(null);
   const [spinMessage, setSpinMessage] = useState<string | null>(null);
+  const [wheelRotation, setWheelRotation] = useState(0);
+  const [isSpinning, setIsSpinning] = useState(false);
+  const [wonPrize, setWonPrize] = useState<{ label: string; code: string } | null>(null);
   const [checkinMessage, setCheckinMessage] = useState<string | null>(null);
   const [rating, setRating] = useState(5);
   const [feedbackText, setFeedbackText] = useState('');
@@ -161,15 +184,41 @@ export function CustomerCardPage() {
   }
 
   async function handleSpin() {
+    if (isSpinning || !data) return;
     setSpinMessage(null);
+    setWonPrize(null);
     try {
       const res = await apiRequest<{
-        prize: { label: string };
+        prize: { id: string; label: string };
         redemption: { redemptionCode: string };
       }>(`/loyalty-cards/public/${publicToken}/spin`, { method: 'POST' });
-      setSpinMessage(`You won: ${res.prize.label} (Code: ${res.redemption.redemptionCode})`);
-      await loadCard();
+
+      const prizes = data.program.spinToWinConfig?.prizes ?? [];
+      const winningIdx = Math.max(
+        0,
+        prizes.findIndex((p) => p.id === res.prize.id || p.label === res.prize.label),
+      );
+      const count = Math.max(2, prizes.length);
+      const sliceAngle = 360 / count;
+      const targetCenter = winningIdx * sliceAngle + sliceAngle / 2;
+      // Rotate clockwise several full turns so target slice center stops cleanly under the top pointer
+      const targetRemainder = (360 - targetCenter) % 360;
+      const currentRemainder = ((wheelRotation % 360) + 360) % 360;
+      const delta = ((targetRemainder - currentRemainder + 360) % 360) + 360 * 5;
+
+      setIsSpinning(true);
+      setWheelRotation((prev) => prev + delta);
+
+      window.setTimeout(() => {
+        setIsSpinning(false);
+        setWonPrize({ label: res.prize.label, code: res.redemption.redemptionCode });
+        setSpinMessage(
+          `You won: ${res.prize.label} (Code: ${res.redemption.redemptionCode}). Your stamp card has restarted at 0/${data.program.spinToWinConfig?.visitsRequiredPerSpin ?? 1}!`,
+        );
+        void loadCard();
+      }, 3650);
     } catch (err) {
+      setIsSpinning(false);
       setSpinMessage(err instanceof Error ? err.message : 'Unable to spin');
     }
   }
@@ -237,6 +286,33 @@ export function CustomerCardPage() {
   const referralUrl = `${window.location.origin}/join/${data.business.slug}?ref=${data.customer.referralCode}`;
   const totalStampsTarget = data.program.stampConfig?.totalStamps ?? 8;
   const stampsRemaining = Math.max(0, totalStampsTarget - data.card.currentStamps);
+  const spinPrizes = data.program.spinToWinConfig?.prizes ?? [];
+  const visitsPerSpin = Math.max(1, data.program.spinToWinConfig?.visitsRequiredPerSpin ?? 1);
+  const visitsTowardSpin = data.card.visitsTowardSpin ?? 0;
+  const spinStampsRemaining = Math.max(0, visitsPerSpin - data.card.currentStamps);
+  const spinReady = data.card.spinCredits > 0 || data.card.currentStamps >= visitsPerSpin;
+  const statusPillText =
+    data.card.cardType === 'stamp'
+      ? stampsRemaining === 0
+        ? 'Reward ready!'
+        : `${stampsRemaining} stamps to reward`
+      : data.card.cardType === 'spin_to_win'
+        ? spinReady
+          ? 'Spin ready!'
+          : `${spinStampsRemaining} stamp${spinStampsRemaining === 1 ? '' : 's'} to spin`
+        : data.card.cardType === 'points'
+          ? `${data.card.pointsBalance.toLocaleString('en-IN')} pts`
+          : data.card.cardType === 'levels'
+            ? data.card.currentTierName || 'Member'
+            : data.card.cardType === 'prepaid'
+              ? `₹${(data.card.prepaidBalanceCents / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })} balance`
+              : data.card.cardType === 'membership'
+                ? `${data.card.membershipVisitsRemaining}/${data.program.membershipConfig?.allowanceVisits ?? 8} left`
+                : data.card.cardType === 'visit_pack'
+                  ? `${data.card.visitPackRemaining}/${data.program.visitPackConfig?.packSize ?? 10} left`
+                  : data.card.couponRedeemedAt
+                    ? 'Coupon used'
+                    : 'Coupon ready';
   const referrals = data.referrals ?? {
     totalJoined: 0,
     visitedCount: 0,
@@ -248,33 +324,31 @@ export function CustomerCardPage() {
     <div
       className="mk-root min-h-screen text-[#111111]"
       style={{
-        background: 'linear-gradient(180deg, #E8F1E4 0px, #E8F1E4 320px, #F8F7F4 320px, #F8F7F4 100%)',
+        background: 'linear-gradient(180deg, #E8F1E4 0px, #E8F1E4 260px, #F8F7F4 260px, #F8F7F4 100%)',
       }}
     >
-      <div className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:py-12">
+      <div className="mx-auto max-w-5xl space-y-5 px-3.5 py-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:space-y-8 sm:px-6 sm:py-10">
         {/* Centered Welcome Hero matching Customer Card Reference */}
         <div className="text-center">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#111111] sm:text-4xl">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#111111] sm:text-4xl">
             You&apos;re in, {data.customer.firstName}!
           </h1>
-          <p className="mt-1.5 text-base text-[#5F5F59]">
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-[#5F5F59] sm:text-base">
             Now add your card to your phone, or show this QR code at the counter.
           </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+          <div className="mt-3 flex flex-wrap justify-center gap-2 sm:mt-4 sm:gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B8F000] px-3.5 py-1 text-xs font-bold text-[#111111]">
               {data.customer.totalVisits} {data.customer.totalVisits === 1 ? 'visit' : 'visits'}
             </span>
-            {data.card.cardType === 'stamp' && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white/80 px-3.5 py-1 text-xs font-semibold text-[#111111]">
-                {stampsRemaining === 0 ? 'Reward ready!' : `${stampsRemaining} stamps to reward`}
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white/80 px-3.5 py-1 text-xs font-semibold text-[#111111]">
+              {statusPillText}
+            </span>
           </div>
         </div>
 
-        <div className="grid items-start gap-8 lg:grid-cols-12">
+        <div className="grid items-start gap-5 sm:gap-8 lg:grid-cols-12">
           {/* Left Column: Customer's Unique Loyalty Pass & Scannable QR */}
-          <div className="space-y-4 lg:col-span-5">
+          <div className="min-w-0 space-y-4 lg:col-span-5">
             <LoyaltyCardPreview
               cardType={data.card.cardType}
               shopName={data.program.appearance.shopName}
@@ -294,6 +368,13 @@ export function CustomerCardPage() {
               visitPackTotal={data.program.visitPackConfig?.packSize}
               couponTitle={data.program.couponConfig?.couponTitle}
               spinSpinsAvailable={data.card.spinCredits}
+              spinPrizes={spinPrizes}
+              visitsRequiredPerSpin={visitsPerSpin}
+              visitsTowardSpin={visitsTowardSpin}
+              levelTiers={data.program.levelsConfig?.tiers}
+              topUpBonusPercent={data.program.prepaidConfig?.topUpBonusPercent}
+              membershipPlanLabel={data.program.membershipConfig?.planLabel}
+              visitPackName={data.program.visitPackConfig?.packName}
               customerName={data.customer.firstName}
               address={data.program.appearance.address}
               qrValue={`FV_CARD:${data.card.publicToken}`}
@@ -318,13 +399,13 @@ export function CustomerCardPage() {
           </div>
 
           {/* Right Column: Customer Referral Dashboard + Wallet + Check-in */}
-          <div className="space-y-5 lg:col-span-7">
+          <div className="min-w-0 space-y-5 lg:col-span-7">
             {/* Referral Stats Dashboard */}
-            <Card className="space-y-4 p-6">
+            <Card className="space-y-4 p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Users className="h-5 w-5 text-[#111111]" />
-                  <h2 className="text-lg font-bold">Your Referral Dashboard</h2>
+                  <h2 className="text-base font-bold sm:text-lg">Your Referral Dashboard</h2>
                 </div>
                 <Badge variant="primary">Code: {data.customer.referralCode}</Badge>
               </div>
@@ -334,8 +415,8 @@ export function CustomerCardPage() {
                 both earn a bonus!
               </p>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3.5 text-center">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+                <div className="col-span-2 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3 text-center sm:col-span-1 sm:p-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#5F5F59]">
                     Joined Link
                   </p>
@@ -343,7 +424,7 @@ export function CustomerCardPage() {
                     {referrals.totalJoined}
                   </p>
                 </div>
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-center">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center sm:p-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                     Visited
                   </p>
@@ -351,7 +432,7 @@ export function CustomerCardPage() {
                     {referrals.visitedCount}
                   </p>
                 </div>
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-center">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-center sm:p-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
                     Should Visit
                   </p>
@@ -361,41 +442,50 @@ export function CustomerCardPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] px-3 py-2 text-xs">
-                <span className="min-w-0 flex-1 truncate font-mono text-[#111111]">
+              <div className="space-y-2 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-2.5 text-xs sm:flex sm:items-center sm:gap-2 sm:space-y-0 sm:px-3 sm:py-2">
+                <span className="block min-w-0 flex-1 truncate rounded-lg bg-white/80 px-2.5 py-2 font-mono text-[11px] text-[#111111] sm:bg-transparent sm:p-0 sm:text-xs">
                   {referralUrl}
                 </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(referralUrl);
-                    setCopiedRef(true);
-                  }}
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  {copiedRef ? 'Copied!' : 'Copy Link'}
-                </Button>
-                {typeof navigator !== 'undefined' && 'share' in navigator && (
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="primary"
+                    className={
+                      typeof navigator !== 'undefined' && 'share' in navigator
+                        ? 'w-full sm:w-auto'
+                        : 'col-span-2 w-full sm:w-auto'
+                    }
                     onClick={() => {
-                      void navigator
-                        .share({
-                          title: `Join ${data.business.name}`,
-                          text: `Join ${data.business.name} with my invite link and earn a bonus!`,
-                          url: referralUrl,
-                        })
-                        .catch(() => {});
+                      void navigator.clipboard.writeText(referralUrl);
+                      setCopiedRef(true);
+                      setTimeout(() => setCopiedRef(false), 2000);
                     }}
                   >
-                    <Share2 className="h-3.5 w-3.5" />
-                    Share
+                    <Copy className="h-3.5 w-3.5" />
+                    {copiedRef ? 'Copied!' : 'Copy Link'}
                   </Button>
-                )}
+                  {typeof navigator !== 'undefined' && 'share' in navigator && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="w-full sm:w-auto"
+                      onClick={() => {
+                        void navigator
+                          .share({
+                            title: `Join ${data.business.name}`,
+                            text: `Join ${data.business.name} with my invite link and earn a bonus!`,
+                            url: referralUrl,
+                          })
+                          .catch(() => {});
+                      }}
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      Share
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {/* Friend breakdown */}
@@ -478,27 +568,269 @@ export function CustomerCardPage() {
             </Card>
 
             {data.card.cardType === 'spin_to_win' && (
-              <Card className="space-y-3 p-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-semibold">Spin to Win</h2>
-                  <Badge variant="primary">{data.card.spinCredits} Spins</Badge>
+              <Card className="space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold sm:text-lg">Spin the Prize Wheel</h2>
+                    <p className="text-xs text-[#5F5F59]">
+                      Collect {visitsPerSpin} stamp{visitsPerSpin === 1 ? '' : 's'} to spin. After
+                      spinning, your card restarts automatically.
+                    </p>
+                  </div>
+                  <Badge variant={spinReady ? 'success' : 'primary'}>
+                    {spinReady
+                      ? 'Spin Ready!'
+                      : `${Math.min(data.card.currentStamps, visitsPerSpin)}/${visitsPerSpin} Stamps`}
+                  </Badge>
                 </div>
-                <Button
-                  variant="primary"
-                  className="w-full"
-                  disabled={data.card.spinCredits < 1}
-                  onClick={() => void handleSpin()}
-                >
-                  <Sparkles className="h-4 w-4" />
-                  Spin the Prize Wheel
-                </Button>
-                {spinMessage && <p className="text-xs text-emerald-700">{spinMessage}</p>}
+
+                <div className="space-y-1.5 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3">
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span>Stamp progress to spin</span>
+                    <span>
+                      {Math.min(data.card.currentStamps, visitsPerSpin)} / {visitsPerSpin} stamps
+                    </span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-white">
+                    <div
+                      className="h-full rounded-full bg-[#B8F000] transition-all"
+                      style={{
+                        width: `${Math.min(100, Math.round((data.card.currentStamps / visitsPerSpin) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center gap-4 py-2">
+                  <SpinWheel
+                    prizes={spinPrizes}
+                    rotationDeg={wheelRotation}
+                    isSpinning={isSpinning}
+                    size="lg"
+                  />
+
+                  <Button
+                    variant="primary"
+                    className="w-full max-w-xs"
+                    disabled={data.card.spinCredits < 1 || isSpinning || spinPrizes.length < 2}
+                    onClick={() => void handleSpin()}
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    {isSpinning
+                      ? 'Spinning…'
+                      : data.card.spinCredits < 1
+                        ? `Collect ${spinStampsRemaining} more stamp${spinStampsRemaining === 1 ? '' : 's'} to spin`
+                        : 'Spin the Prize Wheel'}
+                  </Button>
+                </div>
+
+                {wonPrize && (
+                  <div className="rounded-2xl border-2 border-[#111111] bg-[#B8F000] p-4 text-center">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#111111]/70">
+                      Congratulations! You won
+                    </p>
+                    <p className="font-display mt-1 text-2xl font-black text-[#111111]">
+                      {wonPrize.label}
+                    </p>
+                    <p className="mt-1 font-mono text-xs font-bold text-[#111111]">
+                      Show code at counter: {wonPrize.code}
+                    </p>
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#111111]/75">
+                      Your card has restarted at 0/{visitsPerSpin} stamps!
+                    </p>
+                  </div>
+                )}
+
+                {spinMessage && !wonPrize && (
+                  <p className="rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3 text-center text-xs font-medium text-[#111111]">
+                    {spinMessage}
+                  </p>
+                )}
+
+                {spinPrizes.length > 0 && (
+                  <div className="space-y-1.5 border-t border-[#E3E3DD] pt-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#5F5F59]">
+                      Prizes on this wheel ({spinPrizes.length})
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {spinPrizes.map((p) => (
+                        <div
+                          key={p.id}
+                          className="flex items-center gap-2 rounded-lg border border-[#E3E3DD] bg-[#F1F1ED] px-2.5 py-1.5 text-xs"
+                        >
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: p.color }}
+                          />
+                          <span className="min-w-0 flex-1 truncate font-medium">{p.label}</span>
+                          {p.inventory !== null && (
+                            <span className="shrink-0 text-[10px] text-[#5F5F59]">
+                              {p.inventory === 0 ? 'Out' : `${p.inventory} left`}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </Card>
             )}
 
-            <Card className="space-y-3 p-5">
+            {data.card.cardType === 'points' && data.program.pointsConfig && (
+              <Card className="space-y-3 p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">Points Rewards</h2>
+                  <Badge variant="primary">{data.card.pointsBalance} pts</Badge>
+                </div>
+                <p className="text-xs text-[#5F5F59]">
+                  Earn {data.program.pointsConfig.pointsPerVisit} pts per visit +{' '}
+                  {data.program.pointsConfig.pointsPerDollar} pts per ₹1 spent.
+                </p>
+                <div className="space-y-2">
+                  {[...data.program.pointsConfig.thresholds]
+                    .sort((a, b) => a.pointsRequired - b.pointsRequired)
+                    .map((t) => {
+                      const pct = Math.min(
+                        100,
+                        Math.round((data.card.pointsBalance / Math.max(1, t.pointsRequired)) * 100),
+                      );
+                      const ready = data.card.pointsBalance >= t.pointsRequired;
+                      return (
+                        <div
+                          key={t.id}
+                          className="space-y-1.5 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-[#111111]">{t.rewardName}</span>
+                            <Badge variant={ready ? 'success' : 'default'}>
+                              {ready ? 'Unlocked!' : `${t.pointsRequired} pts`}
+                            </Badge>
+                          </div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-white">
+                            <div
+                              className="h-full rounded-full bg-[#B8F000]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </Card>
+            )}
+
+            {data.card.cardType === 'levels' && data.program.levelsConfig && (
+              <Card className="space-y-3 p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">VIP Levels & Perks</h2>
+                  <Badge variant="primary">{data.card.currentTierName || 'Member'}</Badge>
+                </div>
+                <div className="space-y-2">
+                  {[...data.program.levelsConfig.tiers]
+                    .sort((a, b) => a.minVisits - b.minVisits)
+                    .map((tier) => {
+                      const isCurrent = data.card.currentTierId === tier.id || data.card.currentTierName === tier.name;
+                      const unlocked = data.customer.totalVisits >= tier.minVisits;
+                      return (
+                        <div
+                          key={tier.id}
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-xs ${
+                            isCurrent
+                              ? 'border-[#111111] bg-[#B8F000]/30'
+                              : 'border-[#E3E3DD] bg-[#F1F1ED]'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="h-3 w-3 shrink-0 rounded-full"
+                              style={{ backgroundColor: tier.color }}
+                            />
+                            <div className="min-w-0">
+                              <p className="font-bold text-[#111111]">{tier.name}</p>
+                              <p className="truncate text-[#5F5F59]">{tier.benefit}</p>
+                            </div>
+                          </div>
+                          <Badge variant={isCurrent ? 'success' : unlocked ? 'primary' : 'default'}>
+                            {isCurrent ? 'Current' : `${tier.minVisits}+ visits`}
+                          </Badge>
+                        </div>
+                      );
+                    })}
+                </div>
+              </Card>
+            )}
+
+            {data.card.cardType === 'prepaid' && data.program.prepaidConfig && (
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">Prepaid Wallet Details</h2>
+                  <Badge variant="success">
+                    +{data.program.prepaidConfig.topUpBonusPercent}% bonus
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#5F5F59]">
+                  Top up ₹{Math.round(data.program.prepaidConfig.minTopUpCents / 100)} or more at the
+                  counter to receive an extra {data.program.prepaidConfig.topUpBonusPercent}% bonus
+                  credit automatically.
+                </p>
+              </Card>
+            )}
+
+            {data.card.cardType === 'membership' && data.program.membershipConfig && (
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">{data.program.membershipConfig.planLabel}</h2>
+                  <Badge variant="primary" className="capitalize">
+                    {data.program.membershipConfig.cadence}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#5F5F59]">
+                  {data.card.membershipVisitsRemaining} of{' '}
+                  {data.program.membershipConfig.allowanceVisits} visits left this period.
+                  {data.card.membershipPeriodEnd
+                    ? ` Renews ${new Date(data.card.membershipPeriodEnd).toLocaleDateString()}.`
+                    : ''}
+                </p>
+              </Card>
+            )}
+
+            {data.card.cardType === 'visit_pack' && data.program.visitPackConfig && (
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">{data.program.visitPackConfig.packName}</h2>
+                  <Badge variant="primary">
+                    {data.card.visitPackRemaining}/{data.program.visitPackConfig.packSize} left
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#5F5F59]">
+                  {data.card.visitPackExpiresAt
+                    ? `Valid until ${new Date(data.card.visitPackExpiresAt).toLocaleDateString()}.`
+                    : `Valid for ${data.program.visitPackConfig.validityDays} days.`}
+                </p>
+              </Card>
+            )}
+
+            {data.card.cardType === 'coupon' && data.program.couponConfig && (
+              <Card className="space-y-2 p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">{data.program.couponConfig.couponTitle}</h2>
+                  <Badge variant={data.card.couponRedeemedAt ? 'danger' : 'success'}>
+                    {data.card.couponRedeemedAt ? 'Redeemed' : 'Ready'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#5F5F59]">
+                  {data.card.couponRedeemedAt
+                    ? `Used on ${new Date(data.card.couponRedeemedAt).toLocaleDateString()}.`
+                    : data.card.couponExpiresAt
+                      ? `Valid until ${new Date(data.card.couponExpiresAt).toLocaleDateString()}. Show your QR at the counter to claim.`
+                      : 'Show your QR at the counter to claim.'}
+                </p>
+              </Card>
+            )}
+
+            <Card className="space-y-3 p-4 sm:p-5">
               <h2 className="font-semibold">Self Check-In with Counter Code</h2>
-              <form onSubmit={handleCounterTokenCheckin} className="flex gap-2">
+              <form onSubmit={handleCounterTokenCheckin} className="flex flex-col gap-2 sm:flex-row">
                 <Input
                   required
                   minLength={4}
@@ -507,7 +839,7 @@ export function CustomerCardPage() {
                   onChange={(e) => setCounterQrInput(e.target.value)}
                   className="flex-1"
                 />
-                <Button type="submit" variant="secondary" size="sm">
+                <Button type="submit" variant="secondary" size="sm" className="h-11 w-full sm:h-auto sm:w-auto">
                   Check In
                 </Button>
               </form>
@@ -553,7 +885,7 @@ export function CustomerCardPage() {
           </Card>
         )}
 
-        <Card className="space-y-4 p-6">
+        <Card className="space-y-4 p-4 sm:p-6">
           <h3 className="font-semibold">Recent Card Activity</h3>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
@@ -564,10 +896,10 @@ export function CustomerCardPage() {
                 [...data.history.stamps, ...data.history.points].slice(0, 6).map((t) => (
                   <div
                     key={t._id}
-                    className="flex items-center justify-between rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] px-3 py-2 text-xs"
                   >
-                    <span>{t.note || t.type}</span>
-                    <span className={t.delta >= 0 ? 'font-bold text-emerald-700' : 'text-amber-700'}>
+                    <span className="min-w-0 break-words">{t.note || t.type}</span>
+                    <span className={t.delta >= 0 ? 'shrink-0 font-bold text-emerald-700' : 'shrink-0 font-bold text-amber-700'}>
                       {t.delta >= 0 ? `+${t.delta}` : t.delta}
                     </span>
                   </div>
@@ -582,18 +914,18 @@ export function CustomerCardPage() {
                 data.history.redemptions.slice(0, 6).map((r) => (
                   <div
                     key={r._id}
-                    className="flex items-center justify-between rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E3E3DD] bg-[#F1F1ED] px-3 py-2 text-xs"
                   >
-                    <span>{r.rewardTitle}</span>
-                    <Badge variant="success">{r.redemptionCode}</Badge>
+                    <span className="min-w-0 break-words">{r.rewardTitle}</span>
+                    <Badge variant="success" className="shrink-0">{r.redemptionCode}</Badge>
                   </div>
                 ))
               )}
             </div>
           </div>
 
-          <div className="flex justify-end border-t border-[#E3E3DD] pt-4">
-            <Button variant="danger" size="sm" onClick={() => void handleDeleteRequest()}>
+          <div className="flex justify-center border-t border-[#E3E3DD] pt-4 sm:justify-end">
+            <Button variant="danger" size="sm" className="w-full sm:w-auto" onClick={() => void handleDeleteRequest()}>
               <Trash2 className="h-3.5 w-3.5" />
               Delete My Loyalty Card
             </Button>

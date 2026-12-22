@@ -44,9 +44,9 @@ const GUIDE_GROUPS = [
 ];
 
 const TRANSLATIONS: Record<LangCode, { heading: string; videoBtn: string }> = {
-  en: { heading: 'HOW TO USE FOURTH VISIT', videoBtn: 'Watch every guide as a video' },
-  hi: { heading: 'फोर्थ विज़िट का उपयोग कैसे करें', videoBtn: 'सभी गाइड वीडियो के रूप में देखें' },
-  te: { heading: 'ఫోర్త్ విజిట్‌ను ఎలా ఉపయోగించాలి', videoBtn: 'ప్రతి గైడ్‌ను వీడియోగా చూడండి' },
+  en: { heading: 'HOW TO USE LOYORA', videoBtn: 'Watch every guide as a video' },
+  hi: { heading: 'लोयोरा का उपयोग कैसे करें', videoBtn: 'सभी गाइड वीडियो के रूप में देखें' },
+  te: { heading: 'లోయోరాను ఎలా ఉపయోగించాలి', videoBtn: 'ప్రతి గైడ్‌ను వీడియోగా చూడండి' },
 };
 
 export function GuidePage() {

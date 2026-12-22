@@ -11,7 +11,7 @@ export const REFERENCE_FAQ_ITEMS = [
   },
   {
     q: 'Can you design the card for me?',
-    a: 'Yes, for free. Send your shop’s details and logo at fourthvisit.com/design, with no password needed, and we email you the finished card within 1 working day.',
+    a: 'Yes, for free. Send your shop’s details and logo at /design, with no password needed, and we email you the finished card within 1 working day.',
   },
   {
     q: 'Can I use points or a membership instead of stamps?',
@@ -31,7 +31,7 @@ export const REFERENCE_FAQ_ITEMS = [
   },
   {
     q: 'How much does it cost?',
-    a: 'You start on the Starter plan: your first 100 stamps are free, with every feature included and no card needed. After that the Unlimited plan is $8 a month for your first year, then $29 a month, or $290 a year.',
+    a: 'You start free with 1 loyalty card and up to 100 cumulative stamps — no card required. When you’re ready to grow, upgrade to 3-Month Premium for ₹999 or 12-Month Premium for ₹2,999 with unlimited cards and unlimited stamps.',
   },
 ];
 

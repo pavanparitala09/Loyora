@@ -131,7 +131,7 @@ qrRouter.post(
       const raw = String(req.body.scannedCode).trim();
       const businessId = req.business!._id;
 
-      if (/^fourthvisit:\/\/preview-pass/i.test(raw)) {
+      if (/^(loyora|fourthvisit):\/\/preview-pass/i.test(raw)) {
         throw new BadRequestError('Sample preview QR scanned. Ask customer for their live Loyalty Card QR.');
       }
       if (/\/join\/[a-z0-9_-]+/i.test(raw)) {

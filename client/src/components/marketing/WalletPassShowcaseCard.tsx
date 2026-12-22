@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Gift, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { SpinWheel, type SpinWheelSlice } from '@/components/loyalty/SpinWheel';
 
 export type ReferenceCardSlug =
   | 'stamp'
@@ -37,6 +38,12 @@ export interface ReferenceCardSpec {
   totalStamps?: number;
   filledStamps?: number;
   stampIcon?: 'heart' | 'star' | 'coffee' | 'scissors' | 'sparkles' | 'check';
+  spinPrizes?: SpinWheelSlice[];
+  levelTiers?: Array<{ name: string; color?: string }>;
+  pointsPreviewText?: string;
+  prepaidPreviewText?: string;
+  membershipPreviewText?: string;
+  couponSubtitle?: string;
 }
 
 export const REFERENCE_NINE_CARDS: ReferenceCardSpec[] = [
@@ -124,11 +131,11 @@ export const REFERENCE_NINE_CARDS: ReferenceCardSpec[] = [
     footerLeftLabel: 'NEXT REWARD',
     footerLeftValue: '2,000 pts',
     footerMidLabel: 'VALUE',
-    footerMidValue: '10 pts / $1',
+    footerMidValue: '10 pts / ₹1',
     memberName: 'Ana R.',
     goodFor: 'Restaurants, pet groomers, multi-service shops',
     bullets: [
-      'Earn per visit and/or per dollar spent',
+      'Earn per visit and/or per ₹1 spent',
       'Multiple reward thresholds on one card',
       'Optional point expiry rules',
     ],
@@ -166,11 +173,11 @@ export const REFERENCE_NINE_CARDS: ReferenceCardSpec[] = [
     accentColor: '#22C55E',
     logoText: 'CG',
     topRightLabel: 'BALANCE',
-    topRightValue: '$45.00',
+    topRightValue: '₹450.00',
     footerLeftLabel: 'TOP-UP BONUS',
     footerLeftValue: '+10% extra',
     footerMidLabel: 'LAST USE',
-    footerMidValue: '-$4.50',
+    footerMidValue: '-₹45.00',
     memberName: 'Ana R.',
     goodFor: 'Lunch spots, coffee bars, express salons',
     bullets: [
@@ -266,7 +273,7 @@ export function WalletPassShowcaseCard({
 
   useEffect(() => {
     let active = true;
-    QRCode.toDataURL(`https://fourthvisit.local/pass/${spec.slug}/Q7K2ZD`, {
+    QRCode.toDataURL(`https://loyora.local/pass/${spec.slug}/Q7K2ZD`, {
       width: 180,
       margin: 1,
       color: { dark: '#111111', light: '#FFFFFF' },
@@ -562,21 +569,63 @@ export function WalletPassShowcaseCard({
         )}
 
         {spec.slug === 'spin_to_win' && (
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex h-full flex-col justify-center gap-2.5">
             <div
-              className="flex h-20 w-20 items-center justify-center rounded-full border-4 shadow-inner"
+              className="grid gap-1.5"
               style={{
-                borderColor: spec.accentColor,
-                background: `conic-gradient(${spec.accentColor} 0 90deg, rgba(255,255,255,0.15) 90deg 180deg, #B8F000 180deg 270deg, rgba(255,255,255,0.22) 270deg 360deg)`,
+                gridTemplateColumns: `repeat(${Math.min(5, Math.max(2, spec.totalStamps ?? 5))}, minmax(0, 1fr))`,
               }}
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#111]">
-                <Sparkles className="h-4 w-4" />
-              </div>
+              {Array.from({ length: Math.min(10, Math.max(2, spec.totalStamps ?? 5)) }).map(
+                (_, idx, arr) => {
+                  const isFilled = idx < Math.min(arr.length - 1, spec.filledStamps ?? 2);
+                  const isWheelSlot = idx === arr.length - 1;
+                  return (
+                    <div
+                      key={idx}
+                      className="flex aspect-square items-center justify-center rounded-full border-[1.5px] text-[11px] font-bold"
+                      style={{
+                        backgroundColor: isFilled
+                          ? spec.accentColor
+                          : isWheelSlot
+                            ? 'rgba(255,255,255,0.14)'
+                            : 'transparent',
+                        borderStyle: isFilled ? 'solid' : 'dashed',
+                        borderColor:
+                          isFilled || isWheelSlot ? spec.accentColor : 'rgba(255,255,255,0.35)',
+                        color: isFilled ? accentText : spec.textColor,
+                      }}
+                    >
+                      {isWheelSlot ? <Sparkles className="h-[46%] w-[46%]" /> : idx + 1}
+                    </div>
+                  );
+                },
+              )}
             </div>
-            <div className="text-xs">
-              <p className="font-bold">Prize Wheel Ready</p>
-              <p className="opacity-75">Free drink · 20% off</p>
+            <div className="flex items-center justify-between gap-2 text-[10.5px] opacity-90">
+              <div className="flex items-center gap-2">
+                <SpinWheel
+                  prizes={
+                    spec.spinPrizes && spec.spinPrizes.length >= 2
+                      ? spec.spinPrizes
+                      : [
+                          { id: 'd1', label: 'Free Drink', color: spec.accentColor },
+                          { id: 'd2', label: '10% Off', color: '#1C1C1A' },
+                          { id: 'd3', label: 'Free Pastry', color: '#B8F000' },
+                          { id: 'd4', label: 'Try Again', color: '#8B5CF6' },
+                          { id: 'd5', label: '15% Off', color: '#06B6D4' },
+                          { id: 'd6', label: 'Bonus Stamp', color: '#EC4899' },
+                        ]
+                  }
+                  size="xs"
+                  showPointer={false}
+                  className="!h-7 !w-7 [&>div]:!h-7 [&>div]:!w-7"
+                />
+                <span className="truncate font-semibold">Fill stamps to spin</span>
+              </div>
+              <span className="shrink-0 opacity-75">
+                {spec.spinPrizes?.length ?? 6} prizes
+              </span>
             </div>
           </div>
         )}
@@ -586,7 +635,9 @@ export function WalletPassShowcaseCard({
             <p className="text-[9px] font-bold uppercase tracking-wider opacity-65">
               REWARDS BALANCE
             </p>
-            <p className="text-3xl font-extrabold tracking-tight">1,400 pts</p>
+            <p className="text-3xl font-extrabold tracking-tight">
+              {spec.pointsPreviewText ?? '1,400 pts'}
+            </p>
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
               <div
                 className="h-full rounded-full"
@@ -601,15 +652,23 @@ export function WalletPassShowcaseCard({
             <p className="text-[9px] font-bold uppercase tracking-wider opacity-65">
               MEMBERSHIP TIER
             </p>
-            <p className="text-2xl font-extrabold">Gold Regular</p>
+            <p className="text-2xl font-extrabold">
+              {spec.levelTiers && spec.levelTiers.length > 0
+                ? spec.levelTiers[spec.levelTiers.length - 1].name
+                : 'Gold Regular'}
+            </p>
             <div className="flex gap-1.5">
-              {['Member', 'Silver', 'Gold'].map((t, i) => (
+              {(spec.levelTiers && spec.levelTiers.length > 0
+                ? spec.levelTiers.slice(0, 4).map((t) => t.name)
+                : ['Member', 'Silver', 'Gold']
+              ).map((t, i, arr) => (
                 <span
-                  key={t}
-                  className="flex-1 rounded-md py-1 text-center text-[10px] font-semibold"
+                  key={`${t}-${i}`}
+                  className="flex-1 truncate rounded-md px-1 py-1 text-center text-[10px] font-semibold"
                   style={{
-                    backgroundColor: i === 2 ? spec.accentColor : 'rgba(255,255,255,0.1)',
-                    color: i === 2 ? '#111827' : spec.textColor,
+                    backgroundColor:
+                      i === arr.length - 1 ? spec.accentColor : 'rgba(255,255,255,0.1)',
+                    color: i === arr.length - 1 ? '#111827' : spec.textColor,
                   }}
                 >
                   {t}
@@ -624,7 +683,7 @@ export function WalletPassShowcaseCard({
             <p className="text-[9px] font-bold uppercase tracking-wider opacity-65">
               STORED VALUE
             </p>
-            <p className="text-3xl font-extrabold">$45.00</p>
+            <p className="text-3xl font-extrabold">{spec.prepaidPreviewText ?? '₹450.00'}</p>
             <p className="text-[11px] opacity-75">Tap at register to pay</p>
           </div>
         )}
@@ -632,9 +691,11 @@ export function WalletPassShowcaseCard({
         {spec.slug === 'membership' && (
           <div className="space-y-1.5">
             <p className="text-[9px] font-bold uppercase tracking-wider opacity-65">
-              MONTHLY ALLOWANCE
+              ALLOWANCE
             </p>
-            <p className="text-2xl font-extrabold">6 of 8 visits left</p>
+            <p className="text-2xl font-extrabold">
+              {spec.membershipPreviewText ?? '6 of 8 visits left'}
+            </p>
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
               <div
                 className="h-full rounded-full"
@@ -649,8 +710,10 @@ export function WalletPassShowcaseCard({
             <p className="text-[9px] font-bold uppercase tracking-wider opacity-60">
               YOUR COUPON
             </p>
-            <p className="text-xl font-extrabold leading-tight">20% off your next visit</p>
-            <p className="text-[10px] opacity-70">Show this card by 6 Jan</p>
+            <p className="text-xl font-extrabold leading-tight">{spec.footerLeftValue}</p>
+            <p className="text-[10px] opacity-70">
+              {spec.couponSubtitle ?? 'Show this card at checkout'}
+            </p>
           </div>
         )}
       </div>

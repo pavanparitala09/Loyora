@@ -36,8 +36,8 @@ export function SplitAuthLayout({ children }: { children: ReactNode }) {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#111111]">
               <CloverLogo className="h-5 w-5" leafColor="#FFFFFF" accentColor="#B8F000" />
             </span>
-            <span className="font-sans text-[17px] font-bold tracking-tight lowercase">
-              fourth visit
+            <span className="font-sans text-[17px] font-bold tracking-tight uppercase">
+              LOYORA
             </span>
           </Link>
         </div>
@@ -45,7 +45,7 @@ export function SplitAuthLayout({ children }: { children: ReactNode }) {
         <div className="mx-auto my-10 w-full max-w-[440px]">{children}</div>
 
         <p className="text-xs text-[#5F5F59]">
-          © {new Date().getFullYear()} Fourth Visit. Stamp cards for Apple Wallet and Google Wallet.
+          © {new Date().getFullYear()} LOYORA. Stamp cards for Apple Wallet and Google Wallet.
         </p>
       </div>
 

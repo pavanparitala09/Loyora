@@ -152,22 +152,22 @@ export function AnalyticsPage() {
       ) : (
         <>
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card className="p-6">
-              <div className="mb-4 flex items-center justify-between">
+            <Card className="p-4 sm:p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold">Customer Visits ({granularity})</h2>
                 <Badge variant="primary">{data?.totalStampsIssued ?? 0} Stamps Issued</Badge>
               </div>
-              <div className="h-64">
+              <div className="h-60 sm:h-64">
                 {visitSeries.length === 0 ? (
                   <div className="flex h-full items-center justify-center rounded-xl bg-[#F4F3EE] text-xs text-[#5F5F59]">
                     No visit history yet.
                   </div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={visitSeries}>
+                    <AreaChart data={visitSeries} margin={{ left: -16, right: 8, top: 8, bottom: 0 }}>
                       <CartesianGrid stroke="#E3E3DD" strokeDasharray="3 3" />
-                      <XAxis dataKey="label" stroke="#5F5F59" fontSize={11} />
-                      <YAxis stroke="#5F5F59" fontSize={11} allowDecimals={false} />
+                      <XAxis dataKey="label" stroke="#5F5F59" fontSize={10} interval="preserveStartEnd" minTickGap={24} />
+                      <YAxis stroke="#5F5F59" fontSize={10} allowDecimals={false} />
                       <Tooltip
                         contentStyle={{
                           backgroundColor: '#FFFFFF',
@@ -189,19 +189,19 @@ export function AnalyticsPage() {
               </div>
             </Card>
 
-            <Card className="p-6">
+            <Card className="p-4 sm:p-6">
               <h2 className="mb-4 font-semibold">New Customers & Rewards Redeemed</h2>
-              <div className="h-64">
+              <div className="h-60 sm:h-64">
                 {acquisitionAndRedemptions.length === 0 ? (
                   <div className="flex h-full items-center justify-center rounded-xl bg-[#F4F3EE] text-xs text-[#5F5F59]">
                     No signups or redemptions yet.
                   </div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={acquisitionAndRedemptions}>
+                    <BarChart data={acquisitionAndRedemptions} margin={{ left: -16, right: 8, top: 8, bottom: 0 }}>
                       <CartesianGrid stroke="#E3E3DD" strokeDasharray="3 3" />
-                      <XAxis dataKey="date" stroke="#5F5F59" fontSize={11} />
-                      <YAxis stroke="#5F5F59" fontSize={11} allowDecimals={false} />
+                      <XAxis dataKey="date" stroke="#5F5F59" fontSize={10} interval="preserveStartEnd" minTickGap={24} />
+                      <YAxis stroke="#5F5F59" fontSize={10} allowDecimals={false} />
                       <Tooltip
                         contentStyle={{
                           backgroundColor: '#FFFFFF',

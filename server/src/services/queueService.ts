@@ -23,9 +23,9 @@ export const queueService = {
 
     try {
       const connection = { url: env.redisUrl };
-      campaignQueue = new Queue<CampaignJobPayload>('fourthvisit-campaigns', { connection });
+      campaignQueue = new Queue<CampaignJobPayload>('loyora-campaigns', { connection });
       campaignWorker = new Worker<CampaignJobPayload>(
-        'fourthvisit-campaigns',
+        'loyora-campaigns',
         async (job) => {
           await campaignService.dispatchCampaign(
             new mongoose.Types.ObjectId(job.data.campaignId),

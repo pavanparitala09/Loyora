@@ -27,9 +27,11 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
 
   body {
+    overflow-x: clip;
     background-color: var(--mk-paper);
     color: var(--mk-ink);
     font-family: 'Archivo', ui-sans-serif, system-ui, -apple-system, sans-serif;
